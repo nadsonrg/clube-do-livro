@@ -2879,10 +2879,12 @@ function applyLook() {
 }
 const seasonOrn = () => { const s = S.set.season === false ? null : seasonNow(); return s ? `<span class="orn" aria-hidden="true">${esc(s.emoji)}</span>` : ''; };
 // saudação no Início (some quando a pessoa fecha, até o próximo tema)
+let helloSeen = '';
 function seasonHello() {
   const s = S.set.season === false ? null : seasonNow(); if (!s) return '';
   const tag = s.id + new Date().getFullYear(); if (S.set.helloOff === tag) return '';
-  return `<div class="card season-hi" data-tag="${tag}"><span class="se">${esc(s.emoji)}</span><div><b>${esc(s.name)}</b><span class="small muted">${esc(s.hello)}</span></div><button class="ib" id="hix" aria-label="Fechar">${ic('x')}</button></div>`;
+  const first = helloSeen !== tag; helloSeen = tag; // a entrada animada só na primeira vez (a tela se redesenha com as novidades do clube)
+  return `<div class="card season-hi${first ? ' enter' : ''}" data-tag="${tag}"><span class="se">${esc(s.emoji)}</span><div><b>${esc(s.name)}</b><span class="small muted">${esc(s.hello)}</span></div><button class="ib" id="hix" aria-label="Fechar">${ic('x')}</button></div>`;
 }
 function bindHello() { const x = $('#hix'); if (x) x.onclick = () => { S.set.helloOff = x.closest('.season-hi').dataset.tag; save(); x.closest('.season-hi').remove(); }; }
 
