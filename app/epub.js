@@ -40,6 +40,11 @@ window.Epub = (() => {
       }
     } catch (e) { console.warn('sumário', e); }
     const book = { zip, title: meta('title') || 'Sem título', author: meta('creator') || '', chapters: [], blobs: {} };
+    try {
+      const metaCover = q(opf, 'meta').find(m => m.getAttribute('name') === 'cover')?.getAttribute('content');
+      const ci = Object.values(man).find(m => m.props.includes('cover-image')) || man[metaCover] || Object.values(man).find(m => /image/.test(m.type) && /cover/i.test(m.href));
+      if (ci && /image/.test(ci.type)) book.cover = await thumb(await zip.file(ci.href).async('blob'));
+    } catch (e) { console.warn('capa', e); }
     // capítulos: limpa e mede o texto
     for (const it of spine) {
       const f = zip.file(it.href); if (!f) continue;
@@ -56,6 +61,13 @@ window.Epub = (() => {
     return book;
   }
 
+  // miniatura da capa (JPEG pequeno, cabe no armazenamento do aparelho)
+  async function thumb(src, w = 360) {
+    const img = src instanceof HTMLCanvasElement ? src : await createImageBitmap(src);
+    const c = document.createElement('canvas'); c.width = w; c.height = Math.round(img.height * w / img.width);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', .82);
+  }
+
   async function clean(book, src, href) {
     let doc = new DOMParser().parseFromString(src, 'application/xhtml+xml');
     if (doc.querySelector('parsererror')) doc = new DOMParser().parseFromString(src, 'text/html');
@@ -70,7 +82,8 @@ window.Epub = (() => {
         if (!OK.has(tag)) { walk(c, into); continue; }
         const el = document.createElement(tag === 'A' ? 'span' : tag);
         if (tag === 'IMG') {
-          const s = c.getAttribute('src'); if (s) el.dataset.src = join(dir(href), decodeURIComponent(s));
+          const s = c.getAttribute('src') || c.getAttribute('recindex') || '';
+          if (/^blob:/.test(s)) el.setAttribute('src', s); else if (s) el.dataset.src = join(dir(href), decodeURIComponent(s));
           el.alt = c.getAttribute('alt') || '';
         }
         const cls = (c.getAttribute('class') || '').split(/\s+/).filter(x => x === 'num');
@@ -82,7 +95,7 @@ window.Epub = (() => {
     // imagens do EPUB viram blob: (permitido no app)
     for (const img of out.querySelectorAll('img[data-src]')) {
       const p = img.dataset.src;
-      if (!book.blobs[p]) { const f = book.zip.file(p); if (f) book.blobs[p] = URL.createObjectURL(await f.async('blob')); }
+      if (!book.blobs[p] && book.zip) { const f = book.zip.file(p); if (f) book.blobs[p] = URL.createObjectURL(await f.async('blob')); }
       if (book.blobs[p]) img.setAttribute('src', book.blobs[p]); else img.remove();
       img.removeAttribute('data-src');
     }
@@ -91,10 +104,11 @@ window.Epub = (() => {
 
   // Livro já dividido em capítulos (JSON) — passa pela mesma limpeza do EPUB.
   async function fromJson(data) {
-    const book = { title: data.title, author: data.author, chapters: [], blobs: {} };
+    const book = { title: data.title, author: data.author, chapters: [], blobs: {}, cover: data.cover };
     for (const c of data.chapters) {
       const html = await clean(book, '<html><body>' + c.html + '</body></html>', '');
       const tmp = document.createElement('div'); tmp.innerHTML = html;
+      if (!tmp.textContent.trim() && !tmp.querySelector('img')) continue;
       book.chapters.push({ html, len: tmp.textContent.length, title: c.title });
     }
     let acc = 0; for (const c of book.chapters) { c.start = acc; acc += c.len; }
@@ -141,5 +155,5 @@ window.Epub = (() => {
     }
     return marks;
   }
-  return { open, fromJson, texts, offsetOf, pointAt, rangeOf, locate, wrap };
+  return { open, fromJson, thumb, texts, offsetOf, pointAt, rangeOf, locate, wrap };
 })();
