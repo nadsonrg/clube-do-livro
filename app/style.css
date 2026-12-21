@@ -761,7 +761,7 @@ body:has(#ratt.on) .toast, body:has(#rdtools) .toast, body:has(#rautobar) .toast
 #prof{position:relative}
 body[data-sync=pendente] #prof::after,body[data-sync=offline] #prof::after{content:'';position:absolute;right:3px;top:3px;width:10px;height:10px;border-radius:50%;background:#d4a017;border:2px solid var(--bg)}
 #rquiet.on svg{fill:none}
-.inst{position:relative}
+.inst{position:relative;margin-top:18px;margin-bottom:18px}
 .inst .x{position:absolute;top:6px;right:6px;font-size:22px;line-height:1}
 .inst .steps svg{width:16px;height:16px;vertical-align:-3px}
 .inst a.btn{display:flex;justify-content:center;text-decoration:none}
@@ -864,3 +864,6 @@ body[data-sync=pendente] #prof::after,body[data-sync=offline] #prof::after{conte
 .igdot { width: 40px; height: 40px; border-radius: 50%; flex: none; background: radial-gradient(circle at 30% 110%, #fdf497 0 8%, #fd5949 40%, #d6249f 62%, #285AEB 95%); position: relative; }
 .igdot::after { content: ''; position: absolute; inset: 9px; border: 2.5px solid #fff; border-radius: 7px; }
 .igdot::before { content: ''; position: absolute; inset: 15px; border: 2.5px solid #fff; border-radius: 50%; z-index: 1; }
+
+/* tela cheia: o fundo atrás do leitor segue o tema de leitura */
+#reader::backdrop{background:#1b1917}

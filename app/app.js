@@ -303,8 +303,16 @@ async function setAwake(on) {
 function keepAwake() { if (!R.open) return; setAwake(true); clearTimeout(wakeT); wakeT = setTimeout(() => setAwake(false), 15 * 60000); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && R.open) keepAwake(); });
 // ao abrir o leitor: tenta tela cheia sozinho (sem mostrar ajuda se o aparelho não deixar, como no iPhone)
+// iPhone/iPad: a tela cheia do Safari põe uma faixa cinza por cima do topo; o app instalado já ocupa a tela toda
+const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+// a faixa da hora/bateria acompanha a cor de fundo (do leitor ou do app)
+function setBar(color) {
+  const m = document.querySelector('meta[name="theme-color"]'); color = (color || '').trim();
+  if (m && color) m.content = color;
+  document.documentElement.style.background = color || '';
+}
 function autoFull(el) {
-  if (isFull() || window.top !== window) return;
+  if (IOS || isFull() || window.top !== window) return;
   const req = el.requestFullscreen || el.webkitRequestFullscreen; if (!req) return;
   try { const r = req.call(el, { navigationUI: 'hide' }); r?.catch?.(() => { }); } catch { }
 }
@@ -950,6 +958,7 @@ function closeReader(silent) {
   if (R.drawing) drawMode(false);
   autoStop(true);
   clearTimeout(wakeT); setAwake(false);
+  setBar(getComputedStyle(document.body).backgroundColor);
   if (isFull()) (document.exitFullscreen || document.webkitExitFullscreen)?.call(document).catch?.(() => { });
   trackTime(); savePos(R.anchor); R.open = false; me() && (me().now = false); save();
   R.ro?.disconnect(); removeEventListener('keydown', onKey); document.removeEventListener('selectionchange', onSel);
@@ -961,6 +970,7 @@ function applySettings(keep = true) {
   const s = S.set, el = R.el; if (!el || !R.open) return;
   const off = keep && R.bk ? (R.anchor ?? firstOffset()) : null;
   el.dataset.rt = s.theme;
+  setBar(getComputedStyle(el).getPropertyValue('--rbg'));
   const W = R.view.clientWidth, H = R.view.clientHeight;
   // tablet deitado: duas páginas lado a lado, como um livro aberto
   R.spread = s.mode === 'paged' && s.spread !== false && W >= 900 && W > H * 1.1;
