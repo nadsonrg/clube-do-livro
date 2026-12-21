@@ -2826,8 +2826,8 @@ const addD = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 const md = (y, s) => { const [m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 // cada tema: cor de destaque, enfeite ao lado da logo, saudação, efeito animado e quando entra sozinho
 const SEASONS = {
-  natal:     { name: 'Natal', emoji: '🎄', hello: 'Boas festas, clube! Que tenha livro embaixo da árvore.', acc: '#B3262E', acc2: '#E25B5B', fx: 'snow', sleigh: true, when: y => [md(y, '12-01'), md(y, '12-25')] },
-  anonovo:   { name: 'Ano Novo', emoji: '🥂', hello: 'Feliz ano novo! Que venham as próximas leituras.', acc: '#A97C17', acc2: '#E6BC4E', fx: 'fireworks', when: y => [md(y - 1, '12-26'), md(y, '01-06')], also: y => [md(y, '12-26'), md(y + 1, '01-06')] },
+  natal:     { name: 'Natal', emoji: '🎄', hello: 'Boas festas, clube! Que tenha livro embaixo da árvore.', acc: '#B3262E', acc2: '#E25B5B', fx: 'snow', sleigh: true, when: y => [md(y, '12-01'), md(y, '12-31')] },
+  anonovo:   { name: 'Ano Novo', emoji: '🥂', get hello() { return `Feliz ${new Date().getFullYear()}, clube! Que venham muitas leituras.`; }, acc: '#A97C17', acc2: '#E6BC4E', fx: 'fireworks', gold: true, bottle: true, light: true, when: y => [md(y, '01-01'), md(y, '01-04')] },
   carnaval:  { name: 'Carnaval', emoji: '🎭', hello: 'Bom carnaval! Um capítulo entre um bloco e outro.', acc: '#7A3EA1', acc2: '#B783DA', fx: 'confetti', when: y => { const e = easter(y); return [addD(e, -51), addD(e, -46)]; } },
   pascoa:    { name: 'Páscoa', emoji: '🐣', hello: 'Feliz Páscoa! Chocolate e um bom livro.', acc: '#8A62B8', acc2: '#C2A3E6', fx: 'rise', emojis: ['🥚', '🐣', '🌷', '🐰'], when: y => { const e = easter(y); return [addD(e, -6), addD(e, 1)]; } },
   livro:     { name: 'Dia Mundial do Livro', emoji: '📚', hello: '23 de abril, Dia Mundial do Livro. Hoje a leitura é festa!', acc: '#3F6B4C', acc2: '#7FB08C', fx: 'fall', emojis: ['📖', '📚', '🔖'], when: y => [md(y, '04-20'), md(y, '04-23')] },
@@ -2866,7 +2866,9 @@ let lookKey = '';
 function applyLook() {
   const root = document.documentElement, ui = S.set.ui || 'auto';
   if (ui === 'auto') delete root.dataset.theme; else root.dataset.theme = ui;
-  const s = S.set.season === false ? null : seasonNow();
+  let s = S.set.season === false ? null : seasonNow();
+  const lk = s?.light && s.id + new Date().getFullYear();
+  if (lk && S.set.lookSeason !== lk) { S.set.lookSeason = lk; S.set.ui = 'light'; save(); return applyLook(); }
   const key = ui + '|' + (s ? s.id + s.acc + s.emoji : '');
   if (key === lookKey) return s; lookKey = key;
   if (s) {
@@ -2892,6 +2894,8 @@ function bindHello() { const x = $('#hix'); if (x) x.onclick = () => { S.set.hel
 const FX = { raf: 0, until: 0, parts: [], cv: null, s: null, t0: 0 };
 // o trenó do Papai Noel (imagem do clube); só carrega quando o tema de Natal está ativo
 const SANTA = { img: null, ok: false, load() { if (this.img) return; this.img = new Image(); this.img.onload = () => this.ok = true; this.img.src = 'img/papai-noel-v2.webp'; } };
+// a garrafa do Ano Novo (imagem do clube), no canto de baixo à esquerda
+const BOTTLE = { img: null, ok: false, load() { if (this.img) return; this.img = new Image(); this.img.onload = () => this.ok = true; this.img.src = 'img/champanhe-2027.webp'; } };
 function seasonFx(force) {
   const s = force || (S.set.season === false ? null : seasonNow());
   if (!s || s.fx === 'none' || S.set.fx === false || R.open || document.hidden || (!force && matchMedia('(prefers-reduced-motion: reduce)').matches)) return stopFx();
@@ -2900,6 +2904,8 @@ function seasonFx(force) {
   cv.width = W * dpr; cv.height = H * dpr; cv.style.opacity = 1; cv.getContext('2d').setTransform(dpr, 0, 0, dpr, 0, 0);
   if (FX.s?.id !== s.id || force) FX.parts = [];
   if (s.sleigh) SANTA.load();
+  if (s.bottle) BOTTLE.load();
+  if (FX.s?.id !== s.id || force) FX.bot = null;
   FX.s = s; FX.until = force ? performance.now() + 9000 : Infinity; FX.t0 ||= performance.now(); if (force) FX.t0 = performance.now(); FX.sleigh ??= performance.now() + 3500;
   if (!FX.raf) FX.raf = requestAnimationFrame(fxTick);
 }
@@ -2915,17 +2921,20 @@ function fxSpawn(s, W, H, first) {
     case 'rise': return { e: pick(em), x: rnd(0, W), y: first ? rnd(H * .4, H + 200) : H + 30, sz: rnd(18, 30), vy: -rnd(.6, 1.3), sw: rnd(0, 6) };
     case 'embers': return { x: rnd(W * .1, W * .9), y: H + 10, r: rnd(1.2, 3), vy: -rnd(.8, 2), sw: rnd(0, 6), life: rnd(.4, 1), c: pick(['#FFB347', '#FF7A2F', '#FFD36E']) };
     case 'bats': { const l = Math.random() < .5; return { e: s.custom ? pick(em) : '🦇', x: l ? -40 : W + 40, y: rnd(H * .08, H * .6), vx: (l ? 1 : -1) * rnd(1.4, 2.6), sz: rnd(18, 30), ph: rnd(0, 6), flip: !l }; }
-    case 'fireworks': return null;
+    case 'fireworks': return s.gold ? goldBit(rnd(0, W), first ? rnd(-H, 0) : -10, rnd(-.6, .6), rnd(1, 2.2)) : null;
   }
 }
+const GOLD = ['#D4AF37', '#E6BC4E', '#F3D98B', '#B8892B', '#FFF1C1', '#C9A646', '#A97C17'];
+// confete dourado: tirinhas que giram e brilhos redondos
+const goldBit = (x, y, vx, vy, g = 0) => ({ cf: 1, x, y, vx, vy, g, w: rnd(4, 8), h: rnd(7, 13), rot: rnd(0, 6), vr: rnd(-.14, .14), dot: Math.random() < .25, c: GOLD[Math.floor(Math.random() * GOLD.length)] });
 function fxTick(now) {
   const cv = FX.cv, s = FX.s; if (!cv || !s || R.open) return stopFx();
   const x = cv.getContext('2d'), W = innerWidth, H = innerHeight, t = (now - FX.t0) / 1000, ending = now > FX.until;
   x.clearRect(0, 0, W, H);
-  const max = { snow: 60, confetti: 50, fall: 14, rise: 12, embers: 40, bats: 4 }[s.fx] || 0;
-  if (!ending && s.fx !== 'fireworks') { if (!FX.parts.length) for (let i = 0; i < max * .6; i++) { const p = fxSpawn(s, W, H, true); p && FX.parts.push(p); } else if (FX.parts.length < max && Math.random() < (s.fx === 'bats' ? .015 : .3)) { const p = fxSpawn(s, W, H); p && FX.parts.push(p); } }
+  const max = s.gold ? 55 : { snow: 60, confetti: 50, fall: 14, rise: 12, embers: 40, bats: 4 }[s.fx] || 0;
+  if (!ending && (s.fx !== 'fireworks' || s.gold)) { if (!FX.parts.length) for (let i = 0; i < max * .6; i++) { const p = fxSpawn(s, W, H, true); p && FX.parts.push(p); } else if (FX.parts.filter(p => p.cf && !p.g || !p.cf && !p.fw && !p.dr).length < max && Math.random() < (s.fx === 'bats' ? .015 : .3)) { const p = fxSpawn(s, W, H); p && FX.parts.push(p); } }
   if (s.fx === 'fireworks' && !ending && Math.random() < .035) {
-    const cx = rnd(W * .15, W * .85), cy = rnd(H * .12, H * .45), c = [s.acc, '#E6BC4E', '#E25B8C', '#6FAEF0', '#fff'][Math.floor(Math.random() * 5)], n = 34;
+    const cx = rnd(W * .15, W * .85), cy = rnd(H * .12, H * .45), c = (s.gold ? [s.acc, '#E6BC4E', '#C9A646', '#D94F6E', '#3F7FD1'] : [s.acc, '#E6BC4E', '#E25B8C', '#6FAEF0', '#fff'])[Math.floor(Math.random() * 5)], n = 34;
     for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2, v = rnd(1.5, 3.2); FX.parts.push({ fw: 1, x: cx, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1, c }); }
   }
   x.textAlign = 'center'; x.textBaseline = 'middle';
@@ -2969,7 +2978,23 @@ function fxTick(now) {
       x.beginPath(); for (let k = 0; k < 8; k++) { const rr = k % 2 ? r * .32 : r * 1.6, a = k * Math.PI / 4; x.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); } x.closePath(); x.fill(); x.restore();
       return true;
     }
-    if (p.fw) { p.x += p.vx; p.y += p.vy; p.vy += .035; p.vx *= .985; p.life -= .012; x.globalAlpha = Math.max(0, p.life); x.fillStyle = p.c; x.beginPath(); x.arc(p.x, p.y, 2.2, 0, 7); x.fill(); return p.life > 0; }
+    if (p.cf) {
+      p.vy += p.g; p.vx *= p.g ? .985 : 1; if (p.g && p.vy > 2.2) { p.vy = 2.2; p.g = 0; } // o da garrafa sobe, freia e passa a cair como o resto
+      p.y += p.vy; p.x += p.vx + Math.sin(t * 2 + p.rot) * .45; p.rot += p.vr; x.globalAlpha = .95; x.fillStyle = p.c;
+      if (p.dot) { x.beginPath(); x.arc(p.x, p.y, p.w * .38 * (.7 + .3 * Math.sin(t * 9 + p.rot * 4)), 0, 7); x.fill(); }
+      else { x.save(); x.translate(p.x, p.y); x.rotate(p.rot); x.scale(1, Math.cos(t * 3 + p.rot)); x.fillRect(-p.w / 2, -p.h / 2, p.w, p.h); x.restore(); }
+      return p.y < H + 20 && p.x > -40 && p.x < W + 40;
+    }
+    if (p.dr) {
+      // gota de champanhe: esticada no sentido em que voa, com um brilho
+      p.vy += .22; p.vx *= .99; p.x += p.vx; p.y += p.vy; p.life -= .012; if (p.life <= 0 || p.y > H + 10) return false;
+      const sp = Math.hypot(p.vx, p.vy), a = Math.atan2(p.vy, p.vx);
+      x.save(); x.globalAlpha = Math.min(1, p.life * 1.4) * .9; x.translate(p.x, p.y); x.rotate(a); x.fillStyle = p.c;
+      x.beginPath(); x.ellipse(0, 0, p.r * (1 + Math.min(2.2, sp * .18)), p.r, 0, 0, 7); x.fill();
+      x.fillStyle = 'rgba(255,255,255,.85)'; x.beginPath(); x.arc(-p.r * .2, -p.r * .35, p.r * .35, 0, 7); x.fill(); x.restore();
+      return true;
+    }
+    if (p.fw) { p.x += p.vx; p.y += p.vy; p.vy += .035; p.vx *= .985; p.life -= .012; x.globalAlpha = Math.max(0, p.life); x.fillStyle = p.c; x.beginPath(); x.arc(p.x, p.y, s.gold ? 3 : 2.2, 0, 7); x.fill(); return p.life > 0; }
     switch (s.fx) {
       case 'snow': p.y += p.vy; p.x += Math.sin(t + p.sw) * .4; x.globalAlpha = .9; x.fillStyle = p.c; x.beginPath(); x.arc(p.x, p.y, p.r, 0, 7); x.fill(); return p.y < H + 10;
       case 'confetti': p.y += p.vy; p.x += p.vx + Math.sin(t * 2 + p.rot) * .5; p.rot += p.vr; x.globalAlpha = .9; x.save(); x.translate(p.x, p.y); x.rotate(p.rot); x.scale(1, Math.cos(t * 3 + p.rot)); x.fillStyle = p.c; x.fillRect(-p.w / 2, -p.h / 2, p.w, p.h); x.restore(); return p.y < H + 20;
@@ -2981,14 +3006,82 @@ function fxTick(now) {
     return false;
   });
   if (add.length) FX.parts.push(...add);
+  if (s.bottle && BOTTLE.ok) drawBottle(x, W, H, now, t, ending);
   x.globalAlpha = 1;
   if (ending && !FX.parts.length) return stopFx();
   if (ending) cv.style.opacity = Math.max(0, 1 - (now - FX.until) / 2500);
   if (now - FX.until > 2600) return stopFx();
   FX.raf = requestAnimationFrame(fxTick);
 }
+// garrafa: entra pelo canto, treme, a rolha estoura e voa para fora da tela, sai confete dourado e champanhe;
+// depois de um tempo aparece outra rolha e estoura de novo
+function drawBottle(x, W, H, now, t, ending) {
+  let b = FX.bot;
+  if (!b || now - b.m > 1000) {
+    // onde fica: acima da barra de baixo, ou ao lado da barra lateral no computador
+    const nav = document.querySelector('nav.tabs')?.getBoundingClientRect(), side = nav && nav.height > H * .6 && nav.left < 5;
+    const bh = Math.min(H * (W < 500 ? .27 : .32), 270), bw = bh * BOTTLE.img.width / BOTTLE.img.height;
+    const px = (side ? nav.right : 0) + bw * .55, py = H - (nav && !side ? H - nav.top : 0) + bh * .06;
+    if (!b) b = FX.bot = { st: 'in', t0: now, next: 0, cork: 1, rec: 0 };
+    Object.assign(b, { m: now, bw, bh, px, py });
+  }
+  const { bw, bh } = b, e = now - b.t0, ang0 = .38;
+  if (b.st === 'in') { if (e > 900) { b.st = 'idle'; b.t0 = now; b.next = now + (FX.until !== Infinity ? 900 : 2600); } }
+  else if (b.st === 'idle' && now > b.next && !ending) { b.st = 'shake'; b.t0 = now; }
+  else if (b.st === 'shake' && e > 1000) { b.st = 'pop'; b.t0 = now; b.cork = 0; b.rec = .16; popBottle(b, ang0); }
+  else if (b.st === 'pop' && e > 1700) { b.st = 'empty'; b.t0 = now; }
+  else if (b.st === 'empty' && e > 3200) { b.st = 'corkin'; b.t0 = now; }
+  else if (b.st === 'corkin' && e > 700) { b.st = 'idle'; b.t0 = now; b.cork = 1; b.next = now + rnd(9000, 15000); }
+  // posição: entra deslizando do canto; treme antes de estourar; dá um coice no estouro
+  const ein = b.st === 'in' ? 1 - Math.pow(1 - Math.min(1, e / 900), 3) : 1;
+  const shake = b.st === 'shake' ? Math.sin(e * .09) * (.03 + e / 1000 * .05) : 0;
+  b.rec *= .9; const ang = ang0 + shake - b.rec + Math.sin(t * 1.3) * .012;
+  const px = b.px - (1 - ein) * bw * 2.2, py = b.py + (1 - ein) * bh * .9;
+  b.ang = ang; b.mx = px + Math.sin(ang) * bh * .995; b.my = py - Math.cos(ang) * bh * .995; // boca do gargalo
+  // a espuma continua saindo um pouco depois do estouro
+  if (b.st === 'pop' && e < 1500) {
+    const k = 1 - e / 1500, n = Math.round(4 * k + 1);
+    for (let i = 0; i < n; i++) foam(b, k);
+    if (Math.random() < .5 * k) { const a = ang - Math.PI / 2 + rnd(-.35, .35), v = rnd(3, 8) * (.5 + k); FX.parts.push(goldBit(b.mx, b.my, Math.cos(a) * v, Math.sin(a) * v, .12)); }
+  }
+  x.save(); x.globalAlpha = 1; x.translate(px, py); x.rotate(ang);
+  x.shadowColor = 'rgba(80,60,20,.25)'; x.shadowBlur = 14; x.drawImage(BOTTLE.img, -bw / 2, -bh, bw, bh); x.shadowBlur = 0;
+  // rolha: cogumelo de cortiça com a gaiola de arame; sobe um pouquinho enquanto treme
+  const lift = b.st === 'shake' ? Math.min(1, e / 1000) * bh * .035 : 0, cin = b.st === 'corkin' ? Math.min(1, e / 700) : 1;
+  if (b.cork || b.st === 'corkin') { x.globalAlpha = cin; drawCork(x, 0, -bh * .985 - lift - (1 - cin) * bh * .08, bw * .3); }
+  x.restore();
+  // a rolha que voou
+  if (b.fly) {
+    const f = b.fly; f.vy += .16; f.x += f.vx; f.y += f.vy; f.r += f.vr;
+    x.save(); x.globalAlpha = 1; x.translate(f.x, f.y); x.rotate(f.r); drawCork(x, 0, 0, bw * .3); x.restore();
+    if (f.y > H + 60 || f.x > W + 60 || f.y < -400) b.fly = null;
+  }
+}
+function drawCork(x, cx, by, w) {
+  // by = base da rolha (onde encosta no gargalo); desenha para cima
+  const h = w * 1.25;
+  x.fillStyle = '#B98B57'; x.beginPath(); x.moveTo(cx - w * .36, by); x.lineTo(cx - w * .36, by - h * .45);
+  x.quadraticCurveTo(cx - w * .62, by - h * .5, cx - w * .58, by - h * .78); x.quadraticCurveTo(cx, by - h * 1.12, cx + w * .58, by - h * .78);
+  x.quadraticCurveTo(cx + w * .62, by - h * .5, cx + w * .36, by - h * .45); x.lineTo(cx + w * .36, by); x.closePath(); x.fill();
+  x.fillStyle = 'rgba(90,55,25,.35)'; for (const [a, b2] of [[-.2, -.3], [.15, -.62], [-.05, -.85], [.25, -.4]]) { x.beginPath(); x.arc(cx + a * w, by + b2 * h, w * .05, 0, 7); x.fill(); }
+  x.strokeStyle = '#D8C27A'; x.lineWidth = Math.max(1, w * .06);
+  x.beginPath(); x.moveTo(cx - w * .5, by - h * .62); x.lineTo(cx + w * .5, by - h * .62); x.moveTo(cx - w * .3, by - h * .62); x.lineTo(cx - w * .38, by); x.moveTo(cx + w * .3, by - h * .62); x.lineTo(cx + w * .38, by); x.stroke();
+  x.fillStyle = '#E6BC4E'; x.beginPath(); x.ellipse(cx, by - h * .9, w * .2, w * .08, 0, 0, 7); x.fill();
+}
+function foam(b, k) {
+  const a = b.ang - Math.PI / 2 + rnd(-.22, .22), v = rnd(5, 12) * (.45 + k * .8);
+  FX.parts.push({ dr: 1, x: b.mx + rnd(-3, 3), y: b.my + rnd(-3, 3), vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: rnd(1.6, 4.2), life: rnd(.7, 1), c: Math.random() < .35 ? 'rgba(255,252,238,.95)' : 'rgba(246,224,150,.92)' });
+}
+function popBottle(b, ang0) {
+  const a = ang0 - Math.PI / 2;
+  b.fly = { x: b.mx, y: b.my, vx: Math.cos(a) * 15 + 2, vy: Math.sin(a) * 15, r: 0, vr: .32 };
+  for (let i = 0; i < 70; i++) { const d = a + rnd(-.5, .5), v = rnd(4, 13); FX.parts.push(goldBit(b.mx, b.my, Math.cos(d) * v, Math.sin(d) * v, .12)); }
+  for (let i = 0; i < 40; i++) foam(b, 1);
+}
 document.addEventListener('visibilitychange', () => { if (document.hidden) stopFx(); else if (S.me && !R.open) seasonFx(); });
 addEventListener('resize', () => { if (FX.raf) seasonFx(); });
+// na virada do dia com o app aberto (ex.: meia-noite do Ano Novo), troca o tema sem precisar reabrir
+setInterval(() => { if (!S.me || R.open) return; const n = S.set.season === false ? null : seasonNow(), want = n ? (n.custom ? 'custom' : n.id) : undefined; if (want !== document.documentElement.dataset.season) { render(); seasonFx(); } }, 20000);
 
 // Perfil: aparência da pessoa
 const lookToggles = () => {
