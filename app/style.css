@@ -765,3 +765,17 @@ body[data-sync=pendente] #prof::after,body[data-sync=offline] #prof::after{conte
 .inst .x{position:absolute;top:6px;right:6px;font-size:22px;line-height:1}
 .inst .steps svg{width:16px;height:16px;vertical-align:-3px}
 .inst a.btn{display:flex;justify-content:center;text-decoration:none}
+/* menu de seleção: cores em cima, ações numa grade de 4 colunas */
+#selmenu:has(.sgrid){width:min(336px,calc(100% - 16px));justify-content:center;padding:8px}
+#selmenu .sep{display:none}
+#selmenu .dot{width:28px;height:28px;min-width:28px;min-height:28px;margin:2px 8px}
+#selmenu .sgrid{flex:1 0 100%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;margin-top:6px;padding-top:6px;border-top:1px solid rgb(255 255 255/.12)}
+#selmenu .sgrid button{min-width:0;min-height:52px;padding:4px 2px;font-size:11px;white-space:nowrap}
+/* barra de cima do leitor mais enxuta: sobra espaço para o título */
+.r-top{gap:0}
+.r-top .ib{width:40px;height:40px}
+.r-top .ib svg{width:20px;height:20px}
+.r-title{min-width:0;padding:0 4px}
+.r-title span{display:block;overflow:hidden;text-overflow:ellipsis;font-size:13px}
+.r-bot .acts .ib{font-size:12.5px;padding:0 8px}
+.r-bot .acts .ib svg{width:20px;height:20px}

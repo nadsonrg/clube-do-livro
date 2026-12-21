@@ -191,12 +191,14 @@ const cover = (b, extra = '') => { const img = b.coverImg; return img ? `<div cl
 
 /* ---------- folhas e aviso ---------- */
 let sheetEl, scrimEl;
+// em tela cheia só aparece o que está dentro do elemento em tela cheia: folhas, avisos e efeitos vão para lá
+const layer = () => document.fullscreenElement || document.webkitFullscreenElement || document.body;
 function sheet(html, onClose) {
   closeSheet(true);
   scrimEl = document.createElement('div'); scrimEl.className = 'scrim';
   sheetEl = document.createElement('div'); sheetEl.className = 'sheet'; sheetEl.setAttribute('role', 'dialog');
   sheetEl.innerHTML = `<div class="grab"></div><button class="ib x" data-close aria-label="Fechar">${ic('x')}</button>${html}`;
-  document.body.append(scrimEl, sheetEl);
+  layer().append(scrimEl, sheetEl);
   scrimEl.onclick = () => closeSheet();
   sheetEl.addEventListener('click', e => { if (e.target.closest('[data-close]')) closeSheet(); });
   sheetEl._close = onClose;
@@ -214,7 +216,8 @@ function closeSheet(now) {
 let toastT;
 function toast(html, live) {
   if (live && !S.set.live) return;
-  let t = $('.toast'); if (!t) { t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); document.body.append(t); }
+  let t = $('.toast'); if (!t) { t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); }
+  if (t.parentNode !== layer()) layer().append(t);
   t.innerHTML = html; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 3200);
 }
 
@@ -806,12 +809,12 @@ async function openReader(bid = S.monthBook, target) {
   el.innerHTML = `
     <div class="r-top"><button class="ib" id="rx" aria-label="Voltar">${ic('back')}</button>
       <div class="r-title"><b id="rct">${esc(b.title)}</b><span id="rcs">${esc(b.author)}</span></div>
-      <button class="ib" id="rquiet" aria-label="Esconder comentários e riscos" aria-pressed="false">${ic('eye')}</button><button class="ib" id="rfs" aria-label="Tela cheia">${ic('full')}</button><button class="ib" id="rbm" aria-label="Marcar esta página" aria-pressed="false">${ic('bm')}</button><button class="ib" id="rtoc" aria-label="Capítulos e marcadores">${ic('list')}</button><button class="ib" id="rset" aria-label="Ajustes de leitura">${ic('aa')}</button></div>
+      <button class="ib" id="rfs" aria-label="Tela cheia">${ic('full')}</button><button class="ib" id="rbm" aria-label="Marcar esta página" aria-pressed="false">${ic('bm')}</button><button class="ib" id="rtoc" aria-label="Capítulos e marcadores">${ic('list')}</button><button class="ib" id="rset" aria-label="Ajustes de leitura">${ic('aa')}</button></div>
     <div class="r-grp" id="rgrp" title="Progresso do grupo"></div>
     <div class="r-view" id="rview"><div class="r-page" id="rpage"><div class="r-content" id="rc"></div></div><div class="r-ribbon" id="rrib"></div><button class="r-att" id="ratt" aria-live="polite"></button><div class="r-here" id="rhere" aria-live="polite"></div><div class="r-dim" id="rdim"></div><div class="r-load" id="rload">Abrindo o livro…</div></div>
     <div class="r-bot"><div class="meta"><button class="stat" id="rpg" aria-label="Trocar informação">&nbsp;</button><button class="stat" id="rpct" aria-label="Trocar informação">&nbsp;</button></div>
       <input type="range" id="rsl" min="0" max="1000" value="0" aria-label="Posição no livro">
-      <div class="acts"><button class="ib" id="rnotes">${ic('note')} Notas do capítulo</button><button class="ib" id="rauto" aria-label="Rolagem automática" aria-pressed="false">${ic('play')} <span>Auto</span></button><button class="ib" id="rmode">${ic('moon')} <span id="rthm"></span></button></div></div>`;
+      <div class="acts"><button class="ib" id="rnotes">${ic('note')} <span>Notas</span></button><button class="ib" id="rquiet" aria-label="Esconder comentários e riscos" aria-pressed="false"></button><button class="ib" id="rauto" aria-label="Rolagem automática" aria-pressed="false">${ic('play')} <span>Auto</span></button><button class="ib" id="rmode">${ic('moon')} <span id="rthm"></span></button></div></div>`;
   document.body.append(el); document.body.style.overflow = 'hidden';
   autoFull(el);
   R.el = el; R.view = $('#rview'); R.pageEl = $('#rpage'); R.c = $('#rc');
@@ -902,7 +905,7 @@ function render1(ch) {
 // leitura limpa: esconde todos os comentários, riscos, desenhos e avisos de atenção (só neste aparelho)
 function quietBtn() {
   const q = !!S.set.quiet, bt = $('#rquiet'); if (!bt) return;
-  bt.innerHTML = ic(q ? 'eyeoff' : 'eye'); bt.setAttribute('aria-pressed', q); bt.classList.toggle('on', q);
+  bt.innerHTML = ic(q ? 'eyeoff' : 'eye') + `<span>${q ? 'Limpa' : 'Marcas'}</span>`; bt.setAttribute('aria-pressed', q); bt.classList.toggle('on', q);
   bt.setAttribute('aria-label', q ? 'Mostrar comentários e riscos' : 'Esconder comentários e riscos');
   R.el?.classList.toggle('quiet', q);
 }
@@ -1507,14 +1510,16 @@ function showSel(r) {
   if (!selMenu) {
     selMenu = document.createElement('div'); selMenu.id = 'selmenu';
     selMenu.innerHTML = Object.entries(HL).map(([k, v]) => `<button class="dot" data-hl="${k}" style="--d:${v}" aria-label="Destacar em ${k}"></button>`).join('') +
-      `<span class="sep"></span><button data-a="comment">${ic('pen')}Comentar</button><button data-a="attention">${ic('alert')}Atenção</button><button data-a="react">${ic('heart')}Reagir</button><button data-a="pencil">${ic('pencil')}Lápis</button><button data-a="video">${ic('play')}Vídeo</button><button data-a="share">${ic('share')}Compartilhar</button><button data-a="look">${ic('search')}Pesquisar</button><button data-a="copy">${ic('copy')}Copiar</button>`;
+      `<span class="sep"></span><div class="sgrid"><button data-a="comment">${ic('pen')}Comentar</button><button data-a="attention">${ic('alert')}Atenção</button><button data-a="react">${ic('heart')}Reagir</button><button data-a="pencil">${ic('pencil')}Lápis</button><button data-a="video">${ic('play')}Vídeo</button><button data-a="share">${ic('share')}Compartilhar</button><button data-a="look">${ic('search')}Pesquisar</button><button data-a="copy">${ic('copy')}Copiar</button></div>`;
     selMenu.addEventListener('pointerdown', e => e.preventDefault());
     selMenu.addEventListener('click', onSelAction);
   }
   if (selMenu.dataset.emo || selMenu.dataset.pen) { selMenu.remove(); selMenu = null; return showSel(r); }
   R.el.append(selMenu); selMenu.classList.remove('emo-mode');
   const vr = R.el.getBoundingClientRect(), mw = Math.min(selMenu.offsetWidth || 330, vr.width - 16);
-  let top = r.bottom - vr.top + 12; if (top + 64 > vr.height - 10) top = r.top - vr.top - 64;
+  const mh = selMenu.offsetHeight || 64;
+  let top = r.bottom - vr.top + 12; if (top + mh > vr.height - 10) top = r.top - vr.top - mh - 12;
+  if (top < 8) top = vr.height - mh - 10;
   selMenu.style.top = Math.max(8, top) + 'px';
   selMenu.style.left = clamp(r.left + r.width / 2 - vr.left, mw / 2 + 8, vr.width - mw / 2 - 8) + 'px';
 }
@@ -1648,7 +1653,7 @@ function burst(emo) {
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches, W = innerWidth, H = innerHeight;
   const box = document.createElement('div'); box.className = 'burst'; box.setAttribute('aria-hidden', 'true');
   const mk = (cls, size) => { const e = document.createElement('span'); e.className = cls; e.textContent = emo; e.style.fontSize = size + 'px'; box.append(e); return e; };
-  document.body.append(box);
+  layer().append(box);
   // fundo: chuva lenta de emojis, em camadas (os de trás menores, desfocados e mais lentos)
   if (!reduce) for (let i = 0; i < 26; i++) {
     const depth = Math.random(), size = 18 + depth * 34, e = mk('rain', size);
@@ -1691,7 +1696,7 @@ function confetti() {
     e.animate([{ transform: 'translate(0,0) rotate(0)', opacity: 1 }, { transform: `translate(${Math.cos(a) * v}px,${Math.sin(a) * v - 120}px) rotate(${Math.random() * 720}deg)`, opacity: 1, offset: .5 }, { transform: `translate(${Math.cos(a) * v * 1.2}px,${Math.sin(a) * v + H * .6}px) rotate(${Math.random() * 1080}deg)`, opacity: 0 }],
       { duration: 2200 + Math.random() * 1200, easing: 'cubic-bezier(.15,.6,.4,1)', fill: 'both' });
   }
-  document.body.append(box); setTimeout(() => box.remove(), 3800);
+  layer().append(box); setTimeout(() => box.remove(), 3800);
 }
 
 /* ---------- pesquisar um trecho ---------- */
