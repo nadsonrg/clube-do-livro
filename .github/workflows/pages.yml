@@ -42,7 +42,7 @@ jobs:
           BEHOLD_FEED_URL: ${{ vars.BEHOLD_FEED_URL }}
         run: python3 tools/insta.py site
       - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v4
         with:
           path: site
       - id: deploy
