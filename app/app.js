@@ -2889,7 +2889,7 @@ function bindHello() { const x = $('#hix'); if (x) x.onclick = () => { S.set.hel
 // animações da época: um canvas leve por cima do app, alguns segundos ao abrir cada tela
 const FX = { raf: 0, until: 0, parts: [], cv: null, s: null, t0: 0 };
 // o trenó do Papai Noel (imagem do clube); só carrega quando o tema de Natal está ativo
-const SANTA = { img: null, ok: false, load() { if (this.img) return; this.img = new Image(); this.img.onload = () => this.ok = true; this.img.src = 'img/papai-noel.webp'; } };
+const SANTA = { img: null, ok: false, load() { if (this.img) return; this.img = new Image(); this.img.onload = () => this.ok = true; this.img.src = 'img/papai-noel-v2.webp'; } };
 function seasonFx(force) {
   const s = force || (S.set.season === false ? null : seasonNow());
   if (!s || s.fx === 'none' || S.set.fx === false || R.open || document.hidden || (!force && matchMedia('(prefers-reduced-motion: reduce)').matches)) return stopFx();
