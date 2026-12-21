@@ -253,9 +253,12 @@ window.CDLCloud = function (cfg, A) {
       }
       case 'progress': {
         if (!UUID.test(r.user_id || '') || !UUID.test(r.book_id || '')) return;
+        const before = S.progress[r.user_id]?.[r.book_id]?.pos;
         const apply = () => { const u = S.progress[r.user_id] ||= {}; if (del) delete u[r.book_id]; else u[r.book_id] = Object.assign(u[r.book_id] || {}, F.progress(n)); };
         r.user_id === me ? mineMerge('progress', r.book_id, del ? null : T.progress(me, r.book_id, F.progress(n)), del, apply) : apply();
         info.user = r.user_id;
+        // a minha posição mudou por outro aparelho: o leitor aberto aqui pula para lá
+        if (r.user_id === me && !del && S.progress[me]?.[r.book_id]?.pos !== before) info.myProg = r.book_id;
         break;
       }
       case 'marks': {
@@ -375,7 +378,20 @@ window.CDLCloud = function (cfg, A) {
     if (ok) { subscribe(); touchSeen(); }
     return ok;
   }
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { touchSeen(); queue(200); } else sync(); });
+  // ao voltar para o app (ou a internet voltar), confere se li em outro aparelho nesse meio tempo
+  let hiddenAt = 0;
+  async function refreshMine() {
+    const S = A.S(); if (!S.me) return;
+    try { await sync(); } catch { }
+    const { data, error } = await sb.from('progress').select('*').eq('user_id', S.me);
+    if (error) { console.warn('progresso', error); return; }
+    for (const row of data || []) onChange('progress', { eventType: 'UPDATE', new: row });
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) { touchSeen(); queue(200); if (Date.now() - hiddenAt > 15000) refreshMine(); }
+    else { hiddenAt = Date.now(); sync(); }
+  });
+  addEventListener('online', () => refreshMine());
 
-  return { sb, auth, start, load, queue, sync, upload, download, admin, setPresence, isUUID: s => UUID.test(s || ''), _own: own, _ser: ser };
+  return { sb, auth, start, load, queue, sync, refreshMine, upload, download, admin, setPresence, isUUID: s => UUID.test(s || ''), _own: own, _ser: ser };
 };

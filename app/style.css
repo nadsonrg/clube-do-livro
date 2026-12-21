@@ -779,3 +779,8 @@ body[data-sync=pendente] #prof::after,body[data-sync=offline] #prof::after{conte
 .r-title span{display:block;overflow:hidden;text-overflow:ellipsis;font-size:13px}
 .r-bot .acts .ib{font-size:12.5px;padding:0 8px}
 .r-bot .acts .ib svg{width:20px;height:20px}
+/* botões de compartilhar */
+.sh-row{display:grid;gap:8px;margin-top:8px}
+.sh-row.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.sh-row .btn{display:flex;align-items:center;justify-content:center;gap:6px;padding-left:6px;padding-right:6px;white-space:nowrap;min-width:0}
+.sh-row .btn svg{width:18px;height:18px;flex:none}

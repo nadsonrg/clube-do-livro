@@ -9,6 +9,7 @@ import android.os.Bundle;
 import android.util.Base64;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowManager;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.webkit.JavascriptInterface;
@@ -164,13 +165,41 @@ public class MainActivity extends Activity {
 
     /** Compartilhar a imagem de um trecho no WhatsApp etc. (o navegador interno não tem compartilhamento). */
     class Ponte {
+        /** Tela acesa enquanto a pessoa lê (o site desliga depois de 15 min sem tocar). */
         @JavascriptInterface
-        public void shareImage(String dataUrl, String text) {
+        public void keepAwake(boolean on) {
+            runOnUiThread(() -> {
+                if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            });
+        }
+
+        /** Compartilhar a imagem: alvo "" abre a lista do celular; "instagram" e "whatsapp" vão direto. */
+        @JavascriptInterface
+        public boolean shareTo(String dataUrl, String text, String alvo) {
+            String pkg = "instagram".equals(alvo) ? "com.instagram.android" : "whatsapp".equals(alvo) ? "com.whatsapp" : null;
+            if (pkg != null && !instalado(pkg)) {
+                if ("whatsapp".equals(alvo) && instalado("com.whatsapp.w4b")) pkg = "com.whatsapp.w4b";
+                else return false;
+            }
+            return enviar(dataUrl, "instagram".equals(alvo) ? null : text, pkg);
+        }
+
+        @JavascriptInterface
+        public void shareImage(String dataUrl, String text) { enviar(dataUrl, text, null); }
+    }
+
+    boolean instalado(String pkg) {
+        try { getPackageManager().getPackageInfo(pkg, 0); return true; }
+        catch (Exception e) { return false; }
+    }
+
+    boolean enviar(String dataUrl, String text, String pkg) {
             try {
-                if (dataUrl == null || !dataUrl.startsWith("data:image/png;base64,") || dataUrl.length() > 20_000_000) return;
+                if (dataUrl == null || !dataUrl.startsWith("data:image/png;base64,") || dataUrl.length() > 20_000_000) return false;
                 byte[] png = Base64.decode(dataUrl.substring(dataUrl.indexOf(',') + 1), Base64.DEFAULT);
                 File dir = new File(getCacheDir(), "compartilhar");
-                if (!dir.exists() && !dir.mkdirs()) return;
+                if (!dir.exists() && !dir.mkdirs()) return false;
                 File f = new File(dir, "clube-do-livro.png");
                 try (FileOutputStream o = new FileOutputStream(f)) { o.write(png); }
                 Uri u = FileProvider.getUriForFile(MainActivity.this, "io.github.nadsonrg.clubedolivro.files", f);
@@ -178,10 +207,16 @@ public class MainActivity extends Activity {
                         .putExtra(Intent.EXTRA_STREAM, u)
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                 if (text != null && !text.isEmpty()) i.putExtra(Intent.EXTRA_TEXT, text);
-                runOnUiThread(() -> startActivity(Intent.createChooser(i, "Compartilhar")));
+                if (pkg != null) i.setPackage(pkg);
+                Intent go = pkg != null ? i : Intent.createChooser(i, "Compartilhar");
+                runOnUiThread(() -> {
+                    try { startActivity(go); }
+                    catch (ActivityNotFoundException e) { Toast.makeText(MainActivity.this, "Não deu para abrir o app.", Toast.LENGTH_SHORT).show(); }
+                });
+                return true;
             } catch (Exception e) {
                 runOnUiThread(() -> Toast.makeText(MainActivity.this, "Não deu para compartilhar.", Toast.LENGTH_SHORT).show());
+                return false;
             }
-        }
     }
 }

@@ -272,6 +272,17 @@ document.addEventListener('click', async e => {
   if (installEvt) { installEvt.prompt(); const r = await installEvt.userChoice; installEvt = null; if (r.outcome === 'accepted') $('#inst')?.remove(); }
   else fullHelp();
 });
+// tela acesa enquanto lê: libera depois de 15 min sem virar página nem tocar (a pessoa saiu)
+let wakeL = null, wakeT;
+async function setAwake(on) {
+  try { window.CDLAndroid?.keepAwake?.(!!on); } catch { }
+  try {
+    if (on && !wakeL && navigator.wakeLock && document.visibilityState === 'visible') { wakeL = await navigator.wakeLock.request('screen'); wakeL.addEventListener('release', () => { wakeL = null; }); }
+    else if (!on && wakeL) { const w = wakeL; wakeL = null; await w.release(); }
+  } catch { }
+}
+function keepAwake() { if (!R.open) return; setAwake(true); clearTimeout(wakeT); wakeT = setTimeout(() => setAwake(false), 15 * 60000); }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && R.open) keepAwake(); });
 // ao abrir o leitor: tenta tela cheia sozinho (sem mostrar ajuda se o aparelho não deixar, como no iPhone)
 function autoFull(el) {
   if (isFull() || window.top !== window) return;
@@ -843,9 +854,12 @@ async function openReader(bid = S.monthBook, target) {
   applySettings(false);
   const p = prog(S.me, bid);
   if (target) await show(target.ch, target.off, target.flash);
+  else if (p.ch != null && R.bk.chapters[p.ch] && p.off != null && p.off <= R.bk.chapters[p.ch].len) await show(p.ch, p.off);
   else { const pos = p.pos || 0; const ch = chapAt(b, pos); await show(ch, pos - R.bk.chapters[ch].start); }
+  keepAwake();
   R.ro = new ResizeObserver(onResize); R.ro.observe(R.view);
   $$('.r-top,.r-bot', R.el).forEach(x => x.addEventListener('pointerdown', () => { R.barT = Date.now(); chromeSoon(5000); }));
+  R.el.addEventListener('pointerdown', () => keepAwake(), { passive: true });
   chromeSoon(2500);
   addEventListener('keydown', onKey);
   document.addEventListener('selectionchange', onSel);
@@ -854,6 +868,7 @@ function closeReader(silent) {
   if (!R.open) return;
   if (R.drawing) drawMode(false);
   autoStop(true);
+  clearTimeout(wakeT); setAwake(false);
   if (isFull()) (document.exitFullscreen || document.webkitExitFullscreen)?.call(document).catch?.(() => { });
   trackTime(); savePos(R.anchor); R.open = false; me() && (me().now = false); save();
   R.ro?.disconnect(); removeEventListener('keydown', onKey); document.removeEventListener('selectionchange', onSel);
@@ -1069,7 +1084,7 @@ async function show(ch, off = 0, flash) {
   render1(ch); toOffset(off); afterMove(off);
   if (flash) { const k = $(`mark[data-m="${flash}"]`, R.c); if (k) { k.classList.add('flash'); setTimeout(() => k.classList.remove('flash'), 3500); } }
 }
-function goPos(pos) { const ch = chapAt(book(R.bid), pos); show(ch, pos - R.bk.chapters[ch].start); }
+function goPos(pos) { const cs = R.bk.chapters; let ch = 0; while (ch < cs.length - 1 && cs[ch + 1].start <= pos) ch++; show(ch, pos - cs[ch].start); }
 function savePos(keepOff) {
   if (!R.bk) return;
   const off = keepOff ?? firstOffset(), c = R.bk.chapters[R.ch];
@@ -1083,6 +1098,7 @@ function savePos(keepOff) {
   return p;
 }
 function afterMove(keepOff) {
+  keepAwake();
   const p = savePos(keepOff), b = book(R.bid), c = R.bk.chapters[R.ch];
   $('#rct').textContent = c.title; $('#rcs').textContent = `${b.title} · cap. ${R.ch + 1} de ${R.bk.chapters.length}`;
   const paged = S.set.mode === 'paged';
@@ -1800,6 +1816,13 @@ async function drawAvatar(x, m, cx, cy, r) {
   else { x.fillStyle = '#fff'; x.font = `700 ${Math.round(r)}px Inter`; x.textAlign = 'center'; x.fillText((m.name[0] || '?').toUpperCase(), cx, cy + r * .36); x.textAlign = 'left'; }
   x.restore();
 }
+// logo do clube pintado na cor pedida (as imagens de compartilhar sempre levam a marca)
+async function drawLogo(x, X, Y, w, color = '#262320') {
+  const logo = await loadImg('img/logo.png'); if (!logo) return 0;
+  const t = document.createElement('canvas'); t.width = w; t.height = Math.round(w * logo.height / logo.width);
+  const tx = t.getContext('2d'); tx.drawImage(logo, 0, 0, t.width, t.height); tx.globalCompositeOperation = 'source-in'; tx.fillStyle = color; tx.fillRect(0, 0, t.width, t.height);
+  x.drawImage(t, X, Y); return t.height;
+}
 const SHARE_FMT = { post: [1080, 1350], story: [1080, 1920] };
 // cartão de citação. o = { quote, b, pos, who?, kind, text?, emojis?, ink?, color? }
 async function quoteCard(o, fmt = 'post') {
@@ -1812,8 +1835,10 @@ async function quoteCard(o, fmt = 'post') {
   x.fillStyle = acc; x.globalAlpha = .9; x.beginPath(); x.arc(W + 40, -40, 300, 0, 7); x.fill(); x.globalAlpha = 1;
   const top = fmt === 'story' ? 200 : 90;
   // marca do clube
-  x.fillStyle = '#262320'; x.font = '700 30px Inter'; x.fillText('Clube do Livro', 80, top);
-  x.fillStyle = '#6b5f52'; x.font = '500 24px Inter'; x.fillText(o.b.month || 'leitura do clube', 80, top + 36);
+  const lh = await drawLogo(x, 80, top - 52, 116);
+  const lx = lh ? 216 : 80;
+  x.fillStyle = '#262320'; x.font = '700 30px Inter'; x.fillText('Clube do Livro', lx, top);
+  x.fillStyle = '#6b5f52'; x.font = '500 24px Inter'; x.fillText(o.b.month || 'leitura do clube', lx, top + 36);
   const fy = H - (fmt === 'story' ? 420 : 300);
   // 1) medir: escolhe o tamanho da citação e calcula a altura de cada bloco, para centralizar tudo
   const quote = `${o.quote}`.trim();
@@ -1868,15 +1893,48 @@ async function quoteCard(o, fmt = 'post') {
   if (o.pos != null && o.b.meta) { x.fillStyle = o.kind === 'highlight' ? '#8a6d1f' : acc; x.font = '600 26px Inter'; x.fillText(chapLabel(o.b, o.pos), 260, fy + 160); }
   return c;
 }
+const IG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/></svg>';
+const WA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1.3-4A8 8 0 1 1 8.3 19z"/><path d="M9 9.5c.3 2.2 2.3 4.2 4.5 4.5l1.2-1.2 1.8.8-.4 1.6c-3.6.4-7.2-3.2-6.8-6.8l1.6-.4.8 1.8z" stroke-width="1.3"/></svg>';
+const shareBtns = () => `<p class="tiny muted cg-tip">Toque e segure a imagem para salvar no celular.</p>
+  <div class="sh-row"><button class="btn wide" data-sh="all">${ic('share')} Compartilhar</button></div>
+  <div class="sh-row three"><button class="btn ghost" data-sh="instagram">${IG} Instagram</button><button class="btn ghost" data-sh="whatsapp">${WA} WhatsApp</button><button class="btn ghost" data-sh="copy">${ic('copy')} Copiar</button></div>`;
+// liga os botões de compartilhar. No app Android vai direto para o Instagram / WhatsApp;
+// no navegador abre a lista do celular (lá a pessoa escolhe Instagram → Feed ou Story)
+function wireShare(s, getCanvas, text, name, getFmt) {
+  s.addEventListener('click', async e => {
+    const b = e.target.closest('[data-sh]'); if (!b) return;
+    const canvas = getCanvas(); if (!canvas) return toast('A imagem ainda está sendo montada.');
+    const to = b.dataset.sh, png = () => new Promise(r => canvas.toBlob(r, 'image/png'));
+    if (to === 'copy') {
+      if (!navigator.clipboard?.write || !window.ClipboardItem) return toast('Toque e segure a imagem para salvar.');
+      try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': png() })]); toast('Imagem copiada. É só colar no WhatsApp ou no Instagram.'); } catch { toast('Não deu para copiar. Toque e segure a imagem para salvar.'); }
+      return;
+    }
+    if (window.CDLAndroid?.shareTo) {
+      const ok = CDLAndroid.shareTo(canvas.toDataURL('image/png'), text || '', to === 'all' ? '' : to);
+      if (!ok) toast(`${to === 'instagram' ? 'Instagram' : 'WhatsApp'} não está instalado neste celular.`);
+      else if (to === 'instagram') toast(getFmt() === 'story' ? 'No Instagram, escolha Story.' : 'No Instagram, escolha Feed ou Story.');
+      return;
+    }
+    if (window.CDLAndroid?.shareImage) { CDLAndroid.shareImage(canvas.toDataURL('image/png'), text || ''); return; }
+    try {
+      const f = new File([await png()], name + '.png', { type: 'image/png' });
+      if (navigator.canShare?.({ files: [f] })) {
+        if (to === 'instagram') toast(getFmt() === 'story' ? 'Na lista, escolha Instagram e depois Story.' : 'Na lista, escolha Instagram: ele pergunta se é Feed ou Story.');
+        await navigator.share(to === 'instagram' ? { files: [f] } : { files: [f], text }); return;
+      }
+    } catch (err) { if (err?.name === 'AbortError') return; }
+    if (to === 'whatsapp') { open('https://wa.me/?text=' + encodeURIComponent(text || ''), '_blank', 'noopener'); return; }
+    toast('Aqui o compartilhamento direto não está disponível. Toque e segure a imagem para salvar e poste do app.');
+  });
+}
 // folha de compartilhar: mostra a imagem, com Compartilhar / Copiar / WhatsApp e escolha de formato
 async function shareSheet(title, make, waText, name = 'clube-do-livro') {
   let fmt = 'post', canvas;
   const s = sheet(`<h3>${esc(title)}</h3>
     <div class="seg" style="margin:0 0 12px" data-sf><button data-v="post" aria-pressed="true">Post</button><button data-v="story" aria-pressed="false">Story / status</button></div>
     <div class="cg-img sh-img"><div class="muted small">Montando a imagem…</div></div>
-    <p class="tiny muted cg-tip">No celular: toque e segure a imagem para salvar ou mandar no grupo do WhatsApp.</p>
-    <div class="cg-btns sh-btns"><button class="btn" id="shgo">${ic('share')} Compartilhar</button><button class="btn ghost" id="shcp">${ic('copy')} Copiar</button>
-    <a class="btn ghost" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text=${encodeURIComponent(waText)}">WhatsApp</a></div>`);
+    ${shareBtns()}`);
   const paint = async () => {
     $('.sh-img', s).innerHTML = '<div class="muted small">Montando a imagem…</div>';
     try { canvas = await make(fmt); } catch (e) { console.warn(e); $('.sh-img', s).innerHTML = '<p class="muted small">Não deu para montar a imagem.</p>'; return; }
@@ -1884,21 +1942,7 @@ async function shareSheet(title, make, waText, name = 'clube-do-livro') {
     $('.sh-img', s).innerHTML = `<img src="${canvas.toDataURL('image/png')}" alt="${esc(title)}" class="${fmt}">`;
   };
   $('[data-sf]', s).onclick = e => { const b = e.target.closest('button'); if (!b || b.dataset.v === fmt) return; fmt = b.dataset.v; $$('[data-sf] button', s).forEach(x => x.setAttribute('aria-pressed', x === b)); paint(); };
-  const blob = () => new Promise(r => canvas.toBlob(r, 'image/png'));
-  $('#shgo', s).onclick = async () => {
-    if (!canvas) return;
-    try {
-      const f = new File([await blob()], name + '.png', { type: 'image/png' });
-      if (window.CDLAndroid?.shareImage) { CDLAndroid.shareImage(canvas.toDataURL('image/png'), waText || ''); return; }
-      if (navigator.canShare?.({ files: [f] })) { await navigator.share({ files: [f], text: waText }); return; }
-    } catch (e) { if (e?.name === 'AbortError') return; }
-    toast('Aqui o compartilhamento direto não está disponível. Toque e segure a imagem, ou use Copiar.');
-  };
-  $('#shcp', s).onclick = async () => {
-    if (!canvas) return;
-    if (!navigator.clipboard?.write || !window.ClipboardItem) return toast('Toque e segure a imagem para salvar.');
-    try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob() })]); toast('Imagem copiada. Cole no grupo do WhatsApp.'); } catch { toast('Não deu para copiar. Toque e segure a imagem para salvar.'); }
-  };
+  wireShare(s, () => canvas, waText, name, () => fmt);
   paint();
 }
 function shareMark(id) {
@@ -1922,8 +1966,7 @@ async function shareCard(bid) {
   x.fillStyle = '#C85A32'; x.beginPath(); x.arc(980, 120, 260, 0, 7); x.fill();
   x.fillStyle = '#3C5A6E'; x.beginPath(); x.arc(-30, 1380, 130, 0, 7); x.fill();
   x.fillStyle = '#4E6E58'; x.beginPath(); x.arc(1110, 1380, 110, 0, 7); x.fill();
-  const logo = await loadImg('img/logo.png');
-  if (logo) { const t = document.createElement('canvas'); t.width = 150; t.height = Math.round(150 * logo.height / logo.width); const tx = t.getContext('2d'); tx.drawImage(logo, 0, 0, t.width, t.height); tx.globalCompositeOperation = 'source-in'; tx.fillStyle = '#262320'; tx.fillRect(0, 0, t.width, t.height); x.drawImage(t, 80, 70); }
+  await drawLogo(x, 80, 70, 150);
   x.fillStyle = '#262320'; x.font = '700 34px Inter'; x.fillText('Clube do Livro', 250, 125);
   x.fillStyle = '#262320'; x.font = '600 84px Caveat'; x.fillText(done ? 'Terminei!' : 'Estou lendo…', 80, 290);
   await drawCover(x, b, 330, 340, 420, 630);
@@ -1941,18 +1984,14 @@ async function celebrate(bid = S.monthBook, auto) {
   if (auto) confetti();
   const s = sheet(`<div class="congrats">${done ? `<div class="cg-big">Parabéns!</div><p>Você terminou <b>${esc(st.b.title)}</b>. ${st.days} ${st.days > 1 ? 'dias' : 'dia'}, ${fmtTime(st.mins)} de leitura e ${st.marks} ${st.marks === 1 ? 'marcação' : 'marcações'} pelo caminho.</p>` : `<h3>Seu card de leitura</h3><p class="muted small">Mostre ao clube como vai a leitura.</p>`}
     <div class="cg-img"><div class="muted small">Montando a imagem…</div></div>
-    <p class="tiny muted cg-tip">No celular: toque e segure a imagem para salvar ou compartilhar no Instagram e no WhatsApp.</p>
-    <div class="cg-btns"><button class="btn" id="cgcopy">${ic('copy')} Copiar imagem</button>
-    <a class="btn ghost" id="cgwa" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text=${encodeURIComponent(done ? `Terminei "${st.b.title}", de ${st.b.author}, no nosso Clube do Livro! 📚` : `Estou lendo "${st.b.title}" no Clube do Livro: ${Math.floor(st.p.pct)}% 📖`)}">${ic('share')} WhatsApp</a></div></div>`);
+    ${shareBtns()}</div>`);
+  const cgText = done ? `Terminei "${st.b.title}", de ${st.b.author}, no nosso Clube do Livro! 📚` : `Estou lendo "${st.b.title}" no Clube do Livro: ${Math.floor(st.p.pct)}% 📖`;
   let canvas;
   try { canvas = await shareCard(bid); } catch (e) { if (s.isConnected) $('.cg-img', s).innerHTML = '<p class="muted small">Não deu para montar a imagem.</p>'; return; }
   if (!s.isConnected) return;
   const url = canvas.toDataURL('image/png');
   $('.cg-img', s).innerHTML = `<img src="${url}" alt="Card: ${esc(st.b.title)}, ${done ? 'leitura concluída' : Math.floor(st.p.pct) + '% lido'}">`;
-  $('#cgcopy', s).onclick = () => {
-    if (!navigator.clipboard?.write || !window.ClipboardItem) return toast('Toque e segure a imagem para salvar.');
-    canvas.toBlob(bl => navigator.clipboard.write([new ClipboardItem({ 'image/png': bl })]).then(() => toast('Imagem copiada. Cole no WhatsApp ou no Instagram.'), () => toast('Não deu para copiar. Toque e segure a imagem para salvar.')), 'image/png');
-  };
+  wireShare(s, () => canvas, cgText, 'meu-card', () => 'post');
   if (done && auto) S.notices.unshift({ icon: 'book', t: 'Você terminou o livro do mês!', d: st.b.title, at: Date.now() }), save();
 }
 
@@ -2121,6 +2160,10 @@ async function bootCloud() {
 // mudanças do grupo chegando em tempo real
 function onRemote(info) {
   saveLocal();
+  if (info.myProg && R.open && R.bk && info.myProg === R.bid) {
+    const p = S.progress[S.me][R.bid], here = R.bk.chapters[R.ch].start + (R.anchor ?? 0);
+    if (p && Math.abs((p.pos || 0) - here) > 30) { goPos(Math.min(R.bk.total - 1, p.pos || 0)); toast('Continuando de onde você parou no outro aparelho.'); }
+  }
   const live = S.set.live && S.me;
   const who = id => mem(id), name = id => esc(who(id).name);
   if (live) {
