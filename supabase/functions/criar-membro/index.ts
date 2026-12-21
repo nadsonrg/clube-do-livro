@@ -38,7 +38,7 @@ Deno.serve(async req => {
   const invite = code();
   const { error: ie } = await db.from('invites').insert({ code: invite, created_by: who.user.id, max_uses: 1, expires_at: new Date(Date.now() + 600e3).toISOString() });
   if (ie) return out(500, { error: 'convite' });
-  const { data, error } = await db.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { name, invite } });
+  const { data, error } = await db.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { name, invite, temp_pw: true } });  // senha temporária: o app pede uma nova no 1º acesso
   await db.from('invites').update({ active: false }).eq('code', invite);
   if (error) return out(/already|registered|exists/i.test(error.message) ? 409 : 400, { error: /already|registered|exists/i.test(error.message) ? 'ja_existe' : 'falhou' });
   return out(200, { ok: true, id: data.user?.id });

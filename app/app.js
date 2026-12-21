@@ -120,6 +120,7 @@ function demoRates() {
   const bk = id => S.books.find(b => b.id === id), ali = bk('ali'), ira = bk('ira'), cor = bk('cor');
   if (ali) { S.ratings.ali = { m1: R5('m1', 5, 'Machado rindo da ciência e da vaidade. Curto e afiado.', 'Bacamarte se internando sozinho no fim.', 400), m3: R5('m3', 4, 'Divertido, mas o meio arrasta um pouco.', '', 380), m4: R5('m4', 5, 'Melhor discussão que tivemos até agora.', '"A razão é o perfeito equilíbrio de todas as faculdades."', 390), m6: R5('m6', 4, '', 'A revolta dos Canjicas.', 370), m8: R5('m8', 3, 'Esperava mais da Casa Verde.', '', 360) }; ali.notes ||= 'Encontro na casa da Juliana, 7 presentes.\nDiscutimos quem é o louco de verdade e a crítica à ciência do século XIX.\nDecisão: o próximo livro será Dom Casmurro.'; }
   if (ira) S.ratings.ira = { m2: R5('m2', 3, 'Linguagem difícil no começo, depois flui.', 'A descrição de Iracema na primeira página.', 900), m5: R5('m5', 4, 'Bonito, poético, triste.', 'Moacir, o filho do sofrimento.', 880), m7: R5('m7', 2, 'Romântico demais para mim.', '', 870) };
+  if (ira) S.votes.push({ id: uid(), bookId: 'ira', memberId: null, name: 'Fernanda', stars: 4.5, text: 'Saiu do clube depois, mas foi quem mais defendeu o livro.', fav: '' }, { id: uid(), bookId: 'ira', memberId: 'm6', name: 'Marcos', stars: 3.8, text: '', fav: '' });
   if (cor) S.ratings.cor = { m1: R5('m1', 5, 'O cortiço é o personagem principal. Genial.', 'João Romão contando moedas.', 1500), m3: R5('m3', 4, '', 'A festa no cortiço.', 1490), m5: R5('m5', 4, 'Forte e incômodo.', '', 1480), m6: R5('m6', 5, 'Leitura obrigatória.', 'Rita Baiana dançando.', 1470) };
 }
 // estado vazio do modo nuvem (preenchido pelo servidor depois do login)
@@ -131,7 +132,7 @@ S.books.forEach(b => { if (b.src === 'books/dom-casmurro.epub') b.src = 'books/d
 // preferências novas entram sem apagar o que já foi salvo
 S.set = { theme: 'light', font: 'Literata', size: 19, lh: 1.6, margin: 1, bright: 100, mode: 'paged', anim: 'slide', live: true, presence: true, statL: 'chap', statR: 'pct', ...S.set };
 if ((S.set.animV || 0) < 3) { S.set.anim = 'slide'; S.set.animV = 3; }
-const fixState = () => { S.ratings ||= {}; if (!CLOUD && !S.demoRates) demoRates(); S.bm ||= []; S.seenAtt ||= {}; S.hist ||= {}; S.stats ||= { ms: {}, days: {} }; S.club.started ||= Date.now() - 20 * 864e5; };
+const fixState = () => { S.ratings ||= {}; S.votes ||= []; if (!CLOUD && !S.demoRates) demoRates(); S.bm ||= []; S.seenAtt ||= {}; S.hist ||= {}; S.stats ||= { ms: {}, days: {} }; S.club.started ||= Date.now() - 20 * 864e5; };
 fixState();
 let cloud = null;
 const saveLocal = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { } };
@@ -234,12 +235,19 @@ function toast(html, live) {
 
 /* ================= TELAS ================= */
 const app = $('#app');
+// abertura: a logo fica até a primeira tela estar pronta e some devagar (nunca deixa a tela em branco)
+function hideSplash() {
+  const el = document.getElementById('splash'); if (!el || el.dataset.out) return;
+  el.dataset.out = 1; el.classList.add('out'); setTimeout(() => el.remove(), 450);
+}
+setTimeout(hideSplash, 15000);
 const ROUTES = ['inicio', 'grupo', 'atividade', 'estante', 'admin'];
 let route = 'inicio';
 function go(r) { location.hash = r; }
 function shell(body) {
   const m = me();
   const tab = (r, label, icon) => `<a href="#${r}" class="${route === r ? 'on' : ''}">${ic(icon)}<span>${label}</span></a>`;
+  requestAnimationFrame(hideSplash);
   app.innerHTML = `<header class="top"><span class="logo brand" role="img" aria-label="Clube do Livro"></span><span class="grow"></span>
     <button class="ib" id="bell" aria-label="Avisos">${ic('bell')}<span class="pip"></span></button>
     ${S.admin ? `<button class="ib" id="adm" aria-label="Administração" ${route === 'admin' ? 'style="color:var(--acc)"' : ''}>${ic('gear')}</button>` : ''}
@@ -349,6 +357,7 @@ document.addEventListener('fullscreenchange', syncFullBtns); document.addEventLi
 
 /* ---------- 1. Entrada ---------- */
 function viewEntry() {
+  requestAnimationFrame(hideSplash);
   app.innerHTML = `<div class="entry">
     <span class="logo" role="img" aria-label="Clube do Livro"></span>
     <div class="hero" role="img" aria-label="Ilustração de uma leitora numa poltrona"></div>
@@ -479,6 +488,33 @@ async function photoFrom(file) {
   c.width = c.height = n; c.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, n, n);
   return c.toDataURL('image/jpeg', .85);
 }
+const picksHtml = cur => `<div class="picks">${Array.from({ length: 8 }, (x, i) => { const v = `img/m${i + 1}.jpg`; return `<button data-pick="${v}" aria-label="Ilustração ${i + 1}" aria-pressed="${cur === v}"><img src="${v}" alt=""></button>`; }).join('')}</div>`;
+// admin escolhe a ilustração de um membro (para quem tem dificuldade)
+function pickFor(id) {
+  const m = mem(id);
+  const s = sheet(`<h3>Ilustração de ${esc(m.name)}</h3><p class="small muted">Toque na ilustração que combina com a pessoa.</p>${picksHtml(m.img)}`);
+  $('.picks', s).onclick = async e => {
+    const b = e.target.closest('[data-pick]'); if (!b) return;
+    const v = b.dataset.pick;
+    if (id === S.me) { me().img = v; save(); }
+    else if (CLOUD) { try { await cloud.admin.setAvatar(id, v); } catch (x) { console.warn(x); return toast('Não deu certo agora. Tente de novo.'); } m.img = v; saveLocal(); }
+    else { m.img = v; save(); }
+    closeSheet(true); toast(`Ilustração de ${esc(m.name)} trocada.`); viewAdmin();
+  };
+}
+// troca de senha (no perfil, ou obrigatória quando a conta foi criada pelo admin com senha temporária)
+function askNewPw(first) {
+  const t = sheet(`<h3>${first ? 'Crie sua senha' : 'Trocar senha'}</h3>${first ? '<p class="small muted">Você entrou com a senha temporária que o administrador mandou. Escolha uma senha só sua.</p>' : ''}
+    <form id="pwf"><input class="f" type="password" id="pw1" minlength="8" maxlength="72" placeholder="Senha nova (mínimo 8)" autocomplete="new-password" required>
+    <input class="f" type="password" id="pw2" maxlength="72" placeholder="Repita a senha nova" autocomplete="new-password" style="margin-top:8px" required><button class="btn wide" id="pws" style="margin-top:12px">Salvar senha nova</button></form>
+    ${first ? '<button class="link" data-close style="display:block;margin:14px auto 0">Depois</button>' : ''}`);
+  $('#pwf', t).onsubmit = e => {
+    e.preventDefault(); const a = $('#pw1', t).value;
+    if (a.length < 8) return toast('Use pelo menos 8 caracteres.');
+    if (a !== $('#pw2', t).value) return toast('As duas senhas estão diferentes.');
+    busy($('#pws', t), async () => { const { error } = await cloud.auth.newPassword(a); if (error) { toast(cloud.auth.msg(error)); return; } closeSheet(); toast('Senha nova salva. Use ela das próximas vezes.'); });
+  };
+}
 function showProfile() {
   const m = me(), b = book(S.monthBook), p = prog(S.me, b.id);
   const mine = S.marks.filter(x => x.userId === S.me);
@@ -486,7 +522,7 @@ function showProfile() {
       <label class="ph" for="ph" title="Trocar foto">${av(m, 'xl')}<span class="phb">${ic('pen')}</span><input type="file" id="ph" accept="image/*"></label>
       <div><h3>${esc(m.name)}</h3><div class="muted small">${S.admin ? 'Administrador' : 'Membro'}${(CLOUD ? myEmail : m.email) ? ' · ' + esc(CLOUD ? myEmail : m.email) : ''}</div><label class="link" for="ph" style="cursor:pointer">Trocar foto</label></div></div>
     <div class="optl">Ou escolha uma ilustração</div>
-    <div class="picks">${Array.from({ length: 8 }, (x, i) => `<button data-pick="img/m${i + 1}.jpg" aria-label="Ilustração ${i + 1}"><img src="img/m${i + 1}.jpg" alt=""></button>`).join('')}<button data-pick="" aria-label="Usar só a inicial" class="ini" style="--c:${m.color}">${esc(m.name[0])}</button></div>
+    ${picksHtml(m.img)}
     <label class="l" for="pnm" style="margin-top:14px">Seu nome no clube</label><input class="f" id="pnm" maxlength="40" value="${esc(m.name)}" autocomplete="name">
     <div class="kpi" style="margin:18px 0 6px"><span>${esc(b.title)}</span><b>${Math.floor(p.pct)}%</b></div><div class="bar"><i style="width:${p.pct}%"></i></div>
     <div class="mystats">${[['Marcações', mine.length], ['Comentários', mine.filter(x => x.text).length], ['Marcadores', S.bm.filter(x => x.bookId === b.id).length], ['Tempo lendo', fmtTime(Object.values(S.stats.ms[b.id] || {}).reduce((a, v) => a + v, 0) / 60000 || 0)]].map(([k, v]) => `<div><b>${v}</b><span>${k}</span></div>`).join('')}</div>
@@ -496,16 +532,7 @@ function showProfile() {
     <button class="btn ghost wide" id="logout">${ic('out')} Sair</button>
     ${CLOUD ? (S.admin ? '' : '<button class="link" id="leave" style="display:block;margin:16px auto 0;color:#c0392b">Sair do clube e apagar meus dados</button>') : '<button class="link" id="reset" style="display:block;margin:16px auto 0">Recomeçar o protótipo do zero</button>'}`);
   bindPrefs(s);
-  $('#pwd', s) && ($('#pwd', s).onclick = () => {
-    const t = sheet(`<h3>Trocar senha</h3><form id="pwf"><input class="f" type="password" id="pw1" minlength="8" maxlength="72" placeholder="Senha nova (mínimo 8)" autocomplete="new-password" required>
-      <input class="f" type="password" id="pw2" maxlength="72" placeholder="Repita a senha nova" autocomplete="new-password" style="margin-top:8px" required><button class="btn wide" id="pws" style="margin-top:12px">Salvar senha nova</button></form>`);
-    $('#pwf', t).onsubmit = e => {
-      e.preventDefault(); const a = $('#pw1', t).value;
-      if (a.length < 8) return toast('Use pelo menos 8 caracteres.');
-      if (a !== $('#pw2', t).value) return toast('As duas senhas estão diferentes.');
-      busy($('#pws', t), async () => { const { error } = await cloud.auth.newPassword(a); if (error) { toast(cloud.auth.msg(error)); return; } closeSheet(); toast('Senha nova salva.'); });
-    };
-  });
+  $('#pwd', s) && ($('#pwd', s).onclick = () => askNewPw());
   const setImg = v => { me().img = v; save(); toast('Foto atualizada.'); closeSheet(true); render(); showProfile(); };
   $('#ph', s).onchange = async e => { const f = e.target.files[0]; if (!f) return; try { setImg(await photoFrom(f)); } catch { toast('Não consegui abrir essa imagem.'); } };
   $('.picks', s).onclick = e => { const b = e.target.closest('[data-pick]'); if (b) setImg(b.dataset.pick); };
@@ -804,11 +831,23 @@ const fmt1 = v => (Math.round(v * 10) / 10).toFixed(1).replace('.', ',');
 const myRate = bid => S.ratings?.[bid]?.[S.me];
 const starsH = (v, cls = '') => `<span class="stars ${cls}" role="img" aria-label="${fmt1(v)} de 5 estrelas"><span aria-hidden="true">★★★★★</span><i aria-hidden="true" style="width:${Math.max(0, Math.min(5, v)) / 5 * 100}%">★★★★★</i></span>`;
 function rateStats(bid) {
-  const list = Object.entries(S.ratings?.[bid] || {}).filter(([u, r]) => r?.stars >= 1 && S.members.some(m => m.id === u)).map(([u, r]) => ({ u, ...r })).sort((a, z) => (z.at || 0) - (a.at || 0));
-  const dist = [0, 0, 0, 0, 0, 0]; list.forEach(r => dist[r.stars]++);
-  const n = list.length;
-  return { n, avg: n ? list.reduce((s, r) => s + r.stars, 0) / n : 0, dist, list };
+  const own = S.ratings?.[bid] || {}, votes = (S.votes || []).filter(v => v.bookId === bid), ids = new Set(S.members.map(m => m.id)), list = [];
+  for (const m of S.members) {
+    const o = own[m.id], h = votes.find(v => v.memberId === m.id);
+    if (!o && !h) continue;
+    list.push({ u: m.id, name: m.name, stars: o?.stars ?? h?.stars ?? null, text: o?.text || h?.text || '', fav: o?.fav || h?.fav || '', at: o?.at || 0 });
+  }
+  for (const v of votes) if (!v.memberId || !ids.has(v.memberId)) list.push({ u: null, name: v.name, stars: v.stars ?? null, text: v.text || '', fav: v.fav || '', at: 0, past: true });
+  list.sort((a, z) => (z.at || 0) - (a.at || 0));
+  const st = list.filter(r => r.stars >= 1), dist = [0, 0, 0, 0, 0, 0];
+  st.forEach(r => dist[Math.min(5, Math.max(1, Math.round(r.stars)))]++);
+  return { n: st.length, avg: st.length ? st.reduce((a, r) => a + r.stars, 0) / st.length : 0, dist, list };
 }
+const histVote = (bid, mid) => (S.votes || []).find(v => v.bookId === bid && v.memberId === mid);
+// avatar e nome de quem deu a nota (ex-membro: só a inicial, em cinza)
+const pav = (r, cls = '') => r.u ? av(mem(r.u), cls) : `<span class="av ${cls}" style="--c:#8f857a" title="${esc(r.name)}">${esc((r.name[0] || '?').toUpperCase())}</span>`;
+const pname = r => `${esc(r.name)}${r.past ? ' <span class="tiny muted">ex-membro</span>' : ''}`;
+const num1 = t => { t = String(t ?? '').trim().replace(',', '.'); if (!t) return null; const v = +t; return isFinite(v) && v >= 1 && v <= 5 ? Math.round(v * 10) / 10 : NaN; };
 function bookStats(bid) {
   const ms = S.marks.filter(m => m.bookId === bid), N = S.members.length || 1;
   const nReact = m => Object.values(m.reactions || {}).reduce((a, v) => a + v.length, 0);
@@ -913,13 +952,14 @@ function showBook(id) {
     ${p.pct ? `<div class="kpi"><span>Seu progresso</span><b>${Math.floor(p.pct)}%</b></div><div class="bar" style="margin-bottom:14px"><i style="width:${p.pct}%"></i></div>` : ''}
     ${done ? `<p class="small muted">${done} ${done > 1 ? 'membros terminaram' : 'membro terminou'}.</p>` : ''}
     ${can ? `<button class="btn wide" id="rd">${p.pct ? 'Continuar lendo' : 'Abrir no leitor'}</button>` : `<p class="small muted">${CLOUD ? 'O arquivo deste livro não foi enviado.' : 'O arquivo deste livro não está neste protótipo.'}</p>`}
-    <div class="bk-acts"><button class="btn ghost" id="rt">${mine ? `Sua nota: <span class="gold">${'★'.repeat(mine.stars)}</span>` : `${ic('star')} Dar minha nota`}</button><button class="btn ghost" id="rp">${ic('chart')} Relatório</button></div>
-    ${S.admin ? `<div class="bk-adm"><button class="link" id="ed">${ic('pen')} Mês e ata do encontro</button>${can && id !== S.monthBook ? '<button class="link" id="mk">Definir como livro do mês</button>' : ''}</div>` : ''}`);
+    <div class="bk-acts"><button class="btn ghost" id="rt">${mine?.stars ? `Sua nota: <span class="gold">★ ${fmt1(mine.stars)}</span>` : `${ic('star')} Dar minha nota`}</button><button class="btn ghost" id="rp">${ic('chart')} Relatório</button></div>
+    ${S.admin ? `<div class="bk-adm"><button class="link" id="ed">${ic('pen')} Mês e ata do encontro</button><button class="link" id="vt">${ic('star')} Lançar notas do histórico</button>${can && id !== S.monthBook ? '<button class="link" id="mk">Definir como livro do mês</button>' : ''}</div>` : ''}`);
   $('#rd', s) && ($('#rd', s).onclick = () => { closeSheet(true); openReader(id); });
   $('#rt', s).onclick = () => rateSheet(id, () => showBook(id));
   $('#rp', s).onclick = () => { closeSheet(true); go('relatorio-' + id); };
   $('#ed', s) && ($('#ed', s).onclick = () => editBook(id, () => showBook(id)));
   $('#mk', s) && ($('#mk', s).onclick = () => setMonth(id));
+  $('#vt', s) && ($('#vt', s).onclick = () => votesSheet(id, () => showBook(id)));
 }
 function setMonth(id) {
   const b = book(id); S.monthBook = id;
@@ -927,26 +967,65 @@ function setMonth(id) {
   S.notices.unshift({ id: uid(), icon: 'book', t: `Novo livro do mês: ${b.title}`, d: `Escolhido por ${me().name}.`, at: Date.now(), shared: true });
   save(); closeSheet(); render(); toast(`${esc(b.title)} agora é o livro do mês.`);
 }
-// nota de 1 a 5, com comentário e um destaque (cada um só mexe na sua)
+// nota de 1 a 5 (com decimal: 4,2 · 4,5), comentário e destaque. Cada um só mexe na sua
 function rateSheet(bid, after) {
-  const b = book(bid), mine = myRate(bid); let v = mine?.stars || 0;
+  const b = book(bid), mine = myRate(bid), h = histVote(bid, S.me); let v = mine?.stars ?? h?.stars ?? 0;
   const s = sheet(`<h3>Sua nota</h3><p class="small muted" style="margin-top:-4px">${esc(b.title)}</p>
-    <div class="rstars" role="radiogroup" aria-label="Nota de 1 a 5">${[1, 2, 3, 4, 5].map(i => `<button role="radio" data-st="${i}" aria-label="${i} ${i > 1 ? 'estrelas' : 'estrela'}: ${RATE_LAB[i]}">★</button>`).join('')}</div>
+    ${h?.stars && !mine?.stars ? `<p class="small hnote">O administrador lançou sua nota do histórico: <b>${fmt1(h.stars)}</b>. Você pode manter, mudar ou só comentar.</p>` : ''}
+    <div class="rsel"><span class="stars xl" id="rshow" aria-hidden="true"><span>★★★★★</span><i>★★★★★</i></span>
+      <div class="rhit" role="radiogroup" aria-label="Nota de 1 a 5">${[1, 2, 3, 4, 5].map(i => `<button role="radio" data-st="${i}" aria-label="${i} ${i > 1 ? 'estrelas' : 'estrela'}: ${RATE_LAB[i]}"></button>`).join('')}</div></div>
+    <div class="rfine"><span class="tiny muted">1</span><input type="range" id="rrg" min="1" max="5" step="0.1" value="${v || 3}" aria-label="Ajuste fino da nota"><span class="tiny muted">5</span></div>
     <div class="rlab" id="rlab">Toque nas estrelas</div>
     <label class="lbl">O que você achou?<textarea class="f" id="rtx" maxlength="600" placeholder="Em poucas linhas: o que funcionou, o que incomodou, para quem você indicaria…">${esc(mine?.text || '')}</textarea></label>
     <label class="lbl">Seu destaque<input class="f" id="rfv" maxlength="300" placeholder="Uma frase, um personagem ou um momento que marcou" value="${esc(mine?.fav || '')}"></label>
-    <button class="btn wide" id="rsv" style="margin-top:14px">Salvar nota</button>
-    ${mine ? '<button class="link" id="rdel" style="margin-top:12px;color:#c0392b">Apagar minha nota</button>' : ''}
-    <p class="tiny muted" style="margin-top:12px">Todos do clube veem sua nota e o que você escreveu, no relatório do livro.</p>`);
-  const paint = () => { $$('[data-st]', s).forEach(x => { const on = +x.dataset.st <= v; x.classList.toggle('on', on); x.setAttribute('aria-checked', +x.dataset.st === v); }); $('#rlab', s).textContent = v ? `${v} de 5 · ${RATE_LAB[v]}` : 'Toque nas estrelas'; };
-  $('.rstars', s).onclick = e => { const t = e.target.closest('[data-st]'); if (!t) return; v = +t.dataset.st; paint(); t.animate?.([{ transform: 'scale(1.35)' }, { transform: 'scale(1)' }], { duration: 260, easing: 'ease-out' }); };
+    <button class="btn wide" id="rsv" style="margin-top:14px">Salvar</button>
+    ${mine ? '<button class="link" id="rdel" style="margin-top:12px;color:#c0392b">Apagar minha nota e comentário</button>' : ''}
+    <p class="tiny muted" style="margin-top:12px">Toque numa estrela para a nota cheia ou arraste a barra para 4,2 · 4,5. Todos do clube veem sua nota e o que você escreveu.</p>`);
+  const paint = () => {
+    $('#rshow i', s).style.width = (v / 5 * 100) + '%';
+    $$('[data-st]', s).forEach(x => x.setAttribute('aria-checked', +x.dataset.st === v));
+    $('#rlab', s).textContent = v ? `${fmt1(v)} de 5 · ${RATE_LAB[Math.round(v)]}` : 'Toque nas estrelas';
+  };
+  $('.rhit', s).onclick = e => { const t = e.target.closest('[data-st]'); if (!t) return; v = +t.dataset.st; $('#rrg', s).value = v; paint(); $('#rshow', s).animate?.([{ transform: 'scale(1.08)' }, { transform: 'scale(1)' }], { duration: 240, easing: 'ease-out' }); };
+  $('#rrg', s).oninput = e => { v = Math.round(+e.target.value * 10) / 10; paint(); };
   paint();
   $('#rsv', s).onclick = () => {
-    if (!v) { toast('Escolha de 1 a 5 estrelas.'); return; }
-    ((S.ratings ||= {})[bid] ||= {})[S.me] = { stars: v, text: $('#rtx', s).value.trim().slice(0, 600), fav: $('#rfv', s).value.trim().slice(0, 300), at: Date.now() };
-    save(); closeSheet(true); toast(`Nota salva: ${'★'.repeat(v)}`); render(); after?.();
+    const text = $('#rtx', s).value.trim().slice(0, 600), fav = $('#rfv', s).value.trim().slice(0, 300);
+    if (!v && !text && !fav) { toast('Dê uma nota ou escreva um comentário.'); return; }
+    ((S.ratings ||= {})[bid] ||= {})[S.me] = { stars: v || null, text, fav, at: Date.now() };
+    save(); closeSheet(true); toast(v ? `Nota salva: ★ ${fmt1(v)}` : 'Comentário salvo.'); render(); after?.();
   };
   $('#rdel', s) && ($('#rdel', s).onclick = () => { delete S.ratings[bid][S.me]; save(); closeSheet(true); toast('Nota apagada.'); render(); after?.(); });
+}
+// admin: notas de livros de antes do app, de quem está no clube e de quem já saiu
+function votesSheet(bid, after) {
+  const b = book(bid), votes = (S.votes || []).filter(v => v.bookId === bid), ids = new Set(S.members.map(m => m.id));
+  const gone = votes.filter(v => !v.memberId || !ids.has(v.memberId));
+  const goneRow = v => `<div class="vrow gone" data-v="${v?.id || uid()}"><input class="f vnm" maxlength="40" placeholder="Nome" value="${esc(v?.name || '')}"><input class="f vst" inputmode="decimal" maxlength="3" placeholder="nota" value="${v?.stars ? fmt1(v.stars) : ''}"><button class="ib vrm" type="button" aria-label="Tirar">${ic('x')}</button><input class="f vtx" maxlength="600" placeholder="Comentário (opcional)" value="${esc(v?.text || '')}"></div>`;
+  const s = sheet(`<h3>Notas do histórico</h3><p class="small muted" style="margin-top:-4px">${esc(b.title)}${b.month ? ` · ${esc(b.month)}` : ''}</p>
+    <p class="small muted">Para livros de antes do app. Notas de 1 a 5, com decimal se quiser (4,5). Deixe em branco quem não leu. Cada membro ainda pode comentar ou mudar a própria nota depois.</p>
+    <div class="vlist">${S.members.map(m => { const h = votes.find(v => v.memberId === m.id), o = S.ratings?.[bid]?.[m.id]; return `<div class="vrow" data-m="${m.id}" data-v="${h?.id || ''}">${av(m, 'sm')}<b>${esc(m.name)}${o?.stars ? `<span class="tiny muted">deu ${fmt1(o.stars)} no app</span>` : ''}</b><input class="f vst" inputmode="decimal" maxlength="3" placeholder="nota" value="${h?.stars ? fmt1(h.stars) : ''}" aria-label="Nota de ${esc(m.name)}"><input class="f vtx" maxlength="600" placeholder="Comentário (opcional)" value="${esc(h?.text || '')}"></div>`; }).join('')}</div>
+    <div class="optl">Quem já saiu do clube</div>
+    <div class="vlist" id="vgone">${gone.map(goneRow).join('')}</div>
+    <button class="btn sm ghost" id="vadd" type="button">${ic('plus')} Adicionar pessoa que saiu</button>
+    <button class="btn wide" id="vsv" style="margin-top:16px">Salvar notas</button>`);
+  $('#vadd', s).onclick = () => { $('#vgone', s).insertAdjacentHTML('beforeend', goneRow()); $('#vgone .vrow:last-child .vnm', s).focus(); };
+  $('#vgone', s).onclick = e => { const x = e.target.closest('.vrm'); if (x) x.closest('.vrow').remove(); };
+  $('#vsv', s).onclick = () => {
+    const out = []; let bad = null;
+    $$('.vrow', s).forEach(r => {
+      const el = $('.vst', r), st = num1(el.value), text = $('.vtx', r).value.trim().slice(0, 600);
+      el.classList.toggle('bad', Number.isNaN(st)); if (Number.isNaN(st)) { bad ||= el; return; }
+      const mid = r.dataset.m || null, name = mid ? mem(mid).name : $('.vnm', r).value.trim().slice(0, 40);
+      if (st == null && !text) return;
+      if (!name) { bad ||= $('.vnm', r); return; }
+      const old = votes.find(v => v.id === r.dataset.v);
+      out.push({ id: r.dataset.v || uid(), bookId: bid, memberId: mid, name, stars: st, text, fav: old?.fav || '' });
+    });
+    if (bad) { bad.focus(); toast('Confira as notas: use de 1 a 5, com vírgula (ex.: 4,5), e o nome de quem saiu.'); return; }
+    S.votes = (S.votes || []).filter(v => v.bookId !== bid).concat(out);
+    save(); closeSheet(true); toast(`${out.filter(v => v.stars).length} notas salvas.`); render(); after?.();
+  };
 }
 // admin: mês da leitura e ata do encontro
 function editBook(bid, after) {
@@ -974,18 +1053,18 @@ function viewReport(bid) {
     <a href="#estante" class="rep-back">${ic('back')} Estante</a>
     <div class="rep-hero" style="--cv:${b.color}"><div class="rh-cov">${cover(b)}</div><div class="rh-txt">
       <span class="hmon">${esc(b.month || 'Sem mês definido')}</span><h2>${esc(b.title)}</h2><div class="muted">${esc(b.author)}${b.year ? `, ${b.year}` : ''}</div>
-      <div class="rh-score">${st.n ? `<b>${fmt1(st.avg)}</b><div>${starsH(st.avg, 'lg')}<span class="small muted">${st.n} de ${N} ${N > 1 ? 'membros deram' : 'membro deu'} nota</span></div>` : '<span class="muted">Ainda sem notas. Seja a primeira pessoa a avaliar.</span>'}</div></div></div>
-    <div class="rep-acts"><button class="btn" id="rt">${mine ? `Minha nota: ${'★'.repeat(mine.stars)}` : `${ic('star')} Dar minha nota`}</button><button class="btn ghost" id="rsh">${ic('share')} Imagem</button><button class="btn ghost" id="rcp">${ic('copy')} Texto</button></div>
-    ${st.n ? `<div class="sec"><h2>Notas</h2></div><div class="card dist">${[5, 4, 3, 2, 1].map(k => `<div class="drow"><span>${k} ★</span><div class="dbar"><i style="width:${st.dist[k] / st.n * 100}%"></i></div><b>${st.dist[k]}</b></div>`).join('')}</div>` : ''}
+      <div class="rh-score">${st.n ? `<b>${fmt1(st.avg)}</b><div>${starsH(st.avg, 'lg')}<span class="small muted">${st.n} ${st.n > 1 ? 'notas' : 'nota'}${st.list.some(r => r.past) ? ` · ${st.list.filter(r => r.u && r.stars).length} de ${N} membros atuais` : ` de ${N} ${N > 1 ? 'membros' : 'membro'}`}</span></div>` : '<span class="muted">Ainda sem notas. Seja a primeira pessoa a avaliar.</span>'}</div></div></div>
+    <div class="rep-acts"><button class="btn" id="rt">${mine?.stars ? `Minha nota: ★ ${fmt1(mine.stars)}` : mine ? 'Editar meu comentário' : `${ic('star')} Dar minha nota`}</button><button class="btn ghost" id="rsh">${ic('share')} Imagem</button><button class="btn ghost" id="rcp">${ic('copy')} Texto</button></div>
+    ${st.n || S.admin ? `<div class="sec"><h2>Notas</h2>${S.admin ? `<button class="btn sm ghost" id="lvt">${ic('star')} Lançar notas</button>` : ''}</div><div class="card dist">${[5, 4, 3, 2, 1].map(k => `<div class="drow"><span>${k} ★</span><div class="dbar"><i style="width:${st.n ? st.dist[k] / st.n * 100 : 0}%"></i></div><b>${st.dist[k]}</b></div>`).join('')}</div>` : ''}
     <div class="sec"><h2>Em números</h2></div>
     <div class="tiles">${tile(`${bs.done}<small>/${N}</small>`, 'terminaram')}${tile(`${Math.round(bs.avgP)}%`, 'progresso médio')}${tile(bs.marks, 'marcações')}${tile(bs.comments, 'comentários e respostas')}${tile(bs.reacts, 'reações')}${bs.hot ? tile(esc(chName(b, bs.hot.ch)), `mais comentado · ${bs.hot.n}`) : ''}${bs.top ? tile(esc(mem(bs.top.u).name), `mais participou · ${bs.top.n}`) : ''}</div>
     <div class="sec"><h2>Quem leu</h2></div>
-    <div class="card readers">${S.members.map(m => { const r = S.ratings?.[bid]?.[m.id], pc = Math.min(100, prog(m.id, bid).pct || 0); return `<div class="wrow">${av(m, 'sm')}<b>${esc(m.name)}</b><span class="wbar"><i style="width:${pc}%"></i></span><span class="tiny muted wpc">${pc >= 100 ? 'terminou' : Math.floor(pc) + '%'}</span><span class="wst">${r ? `★ ${r.stars}` : '<span class="muted">–</span>'}</span></div>`; }).join('')}</div>
+    <div class="card readers">${S.members.map(m => { const r = st.list.find(x => x.u === m.id), pc = Math.min(100, prog(m.id, bid).pct || 0); return `<div class="wrow">${av(m, 'sm')}<b>${esc(m.name)}</b><span class="wbar"><i style="width:${pc}%"></i></span><span class="tiny muted wpc">${pc >= 100 ? 'terminou' : Math.floor(pc) + '%'}</span><span class="wst">${r?.stars ? `★ ${fmt1(r.stars)}` : '<span class="muted">–</span>'}</span></div>`; }).join('')}${st.list.filter(r => r.past).map(r => `<div class="wrow">${pav(r, 'sm')}<b>${esc(r.name)}</b><span class="tiny muted" style="grid-column:span 2">ex-membro</span><span class="wst">${r.stars ? `★ ${fmt1(r.stars)}` : '<span class="muted">–</span>'}</span></div>`).join('')}</div>
     ${guard ? `<div class="card spoilc"><b>Comentários e destaques escondidos</b><p class="small muted">Você ainda não terminou este livro e o que foi escrito pode ter spoilers.</p><button class="btn sm ghost" id="rshow">${ic('eye')} Mostrar mesmo assim</button></div>` : `
     <div class="sec"><h2>O que foi dito</h2></div>
-    ${said.length ? said.map(r => `<div class="said">${av(mem(r.u))}<div><div><b>${esc(mem(r.u).name)}</b> ${starsH(r.stars)}</div><p>${esc(r.text)}</p></div></div>`).join('') : '<p class="muted small">Quando alguém der nota com comentário, aparece aqui.</p>'}
+    ${said.length ? said.map(r => `<div class="said">${pav(r)}<div><div><b>${pname(r)}</b> ${r.stars ? `${starsH(r.stars)} <span class="small muted">${fmt1(r.stars)}</span>` : ''}</div><p>${esc(r.text)}</p></div></div>`).join('') : '<p class="muted small">Quando alguém der nota com comentário, aparece aqui.</p>'}
     <div class="sec"><h2>Destaques</h2></div>
-    ${favs.map(r => `<blockquote class="fav">${esc(r.fav)}<cite>${esc(mem(r.u).name)}</cite></blockquote>`).join('')}
+    ${favs.map(r => `<blockquote class="fav">${esc(r.fav)}<cite>${esc(r.name)}</cite></blockquote>`).join('')}
     ${bs.best.map(x => `<button class="bestm" data-mk="${x.m.id}"><span class="tiny muted">Trecho mais comentado</span><blockquote>${esc(x.m.quote.length > 220 ? x.m.quote.slice(0, 220) + '…' : x.m.quote)}</blockquote><span class="small muted">${esc(mem(x.m.userId).name)} · ${x.r} ${x.r === 1 ? 'reação' : 'reações'} · ${x.m.replies?.length || 0} ${(x.m.replies?.length || 0) === 1 ? 'resposta' : 'respostas'}</span></button>`).join('')}
     ${!favs.length && !bs.best.length ? '<p class="muted small">Os destaques das notas e os trechos mais comentados aparecem aqui.</p>' : ''}`}
     <div class="sec"><h2>Ata do encontro</h2>${S.admin ? `<button class="btn sm ghost" id="edn">${ic('pen')} ${b.notes ? 'Editar' : 'Escrever'}</button>` : ''}</div>
@@ -995,6 +1074,7 @@ function viewReport(bid) {
   $('#rsh').onclick = () => shareSheet('Relatório do livro', fmt => reportCard(bid, fmt), reportText(bid), 'relatorio');
   $('#rcp').onclick = async () => { try { await navigator.clipboard.writeText(reportText(bid)); toast('Relatório copiado. É só colar no WhatsApp.'); } catch { toast('Não deu para copiar aqui.'); } };
   $('#edn') && ($('#edn').onclick = () => editBook(bid));
+  $('#lvt') && ($('#lvt').onclick = () => votesSheet(bid));
   $('#rshow') && ($('#rshow').onclick = () => { (viewReport.open ||= {})[bid] = 1; render(); });
   $('main').addEventListener('click', e => { const t = e.target.closest('[data-mk]'); if (t) showMark(t.dataset.mk); });
 }
@@ -1003,8 +1083,8 @@ function reportText(bid) {
   const L = [`📚 Relatório do Clube do Livro`, `${b.title}, de ${b.author}${b.month ? ` (${b.month})` : ''}`, ''];
   L.push(st.n ? `⭐ Nota do clube: ${fmt1(st.avg)} de 5 (${st.n} ${st.n > 1 ? 'notas' : 'nota'})` : '⭐ Ainda sem notas');
   L.push(`✅ ${bs.done} de ${N} terminaram · ${bs.marks} marcações · ${bs.comments} comentários`);
-  if (!hide && st.list.some(r => r.text)) { L.push('', '💬 O que foi dito:'); st.list.filter(r => r.text).forEach(r => L.push(`• ${mem(r.u).name} (${r.stars}★): ${r.text}`)); }
-  if (!hide && st.list.some(r => r.fav)) { L.push('', '✨ Destaques:'); st.list.filter(r => r.fav).forEach(r => L.push(`• “${r.fav}” (${mem(r.u).name})`)); }
+  if (!hide && st.list.some(r => r.text)) { L.push('', '💬 O que foi dito:'); st.list.filter(r => r.text).forEach(r => L.push(`• ${r.name}${r.stars ? ` (${fmt1(r.stars)}★)` : ''}: ${r.text}`)); }
+  if (!hide && st.list.some(r => r.fav)) { L.push('', '✨ Destaques:'); st.list.filter(r => r.fav).forEach(r => L.push(`• “${r.fav}” (${r.name})`)); }
   if (b.notes) L.push('', '📝 Ata do encontro:', b.notes);
   return L.join('\n');
 }
@@ -1057,7 +1137,7 @@ async function reportCard(bid, fmt = 'post') {
   y += 150 + (story ? 70 : 46);
   // um destaque
   const fav = spoilGuard(bid) ? null : st.list.find(r => r.fav) || null, bm = !fav && bs.best[0]?.m;
-  const q = fav ? fav.fav : bm ? bm.quote : '', who = fav ? mem(fav.u).name : bm ? mem(bm.userId).name : '';
+  const q = fav ? fav.fav : bm ? bm.quote : '', who = fav ? fav.name : bm ? mem(bm.userId).name : '';
   const room = H - y - (story ? 160 : 70);
   if (q && room > 120) {
     x.fillStyle = acc; x.globalAlpha = .22; x.font = '700 160px "Playfair Display", Georgia'; x.fillText('“', 64, y + 100); x.globalAlpha = 1;
@@ -1075,8 +1155,8 @@ function viewAdmin() {
   if (!S.admin) { go('inicio'); return; }
   const link = `${location.origin}${location.pathname}#convite-${S.club.code}`;
   const memRow = m => CLOUD
-    ? `<div class="mem" style="grid-template-columns:auto minmax(0,1fr) auto">${av(m)}<div><b>${esc(m.name)}</b><div class="tiny muted">${m.role === 'admin' ? 'Administrador' : 'Membro'} · visto ${ago(m.seen || Date.now())}</div></div>${m.id === S.me ? '<span class="tiny muted">você</span>' : `<div class="row" style="gap:4px;flex-wrap:nowrap"><button class="btn sm ghost" data-role="${m.id}">${m.role === 'admin' ? 'Tirar admin' : 'Tornar admin'}</button><button class="ib" data-rm="${m.id}" aria-label="Remover ${esc(m.name)}">${ic('trash')}</button></div>`}</div>`
-    : `<div class="mem" style="grid-template-columns:auto minmax(0,1fr) auto">${av(m)}<div><input class="f" data-nm="${m.id}" value="${esc(m.name)}" aria-label="Nome de ${esc(m.name)}" maxlength="40" style="min-height:40px"></div>${m.id === S.me ? '<span class="tiny muted">você</span>' : `<button class="ib" data-rm="${m.id}" aria-label="Remover ${esc(m.name)}">${ic('trash')}</button>`}</div>`;
+    ? `<div class="mem" style="grid-template-columns:auto minmax(0,1fr) auto"><button class="avbtn" data-avm="${m.id}" aria-label="Escolher ilustração de ${esc(m.name)}">${av(m)}<span class="phb">${ic('pen')}</span></button><div><b>${esc(m.name)}</b><div class="tiny muted">${m.role === 'admin' ? 'Administrador' : 'Membro'} · visto ${ago(m.seen || Date.now())}</div></div>${m.id === S.me ? '<span class="tiny muted">você</span>' : `<div class="row" style="gap:4px;flex-wrap:nowrap"><button class="btn sm ghost" data-role="${m.id}">${m.role === 'admin' ? 'Tirar admin' : 'Tornar admin'}</button><button class="ib" data-rm="${m.id}" aria-label="Remover ${esc(m.name)}">${ic('trash')}</button></div>`}</div>`
+    : `<div class="mem" style="grid-template-columns:auto minmax(0,1fr) auto"><button class="avbtn" data-avm="${m.id}" aria-label="Escolher ilustração de ${esc(m.name)}">${av(m)}<span class="phb">${ic('pen')}</span></button><div><input class="f" data-nm="${m.id}" value="${esc(m.name)}" aria-label="Nome de ${esc(m.name)}" maxlength="40" style="min-height:40px"></div>${m.id === S.me ? '<span class="tiny muted">você</span>' : `<button class="ib" data-rm="${m.id}" aria-label="Remover ${esc(m.name)}">${ic('trash')}</button>`}</div>`;
   shell(`<div class="adm">
     <div class="sec" style="margin-top:8px"><h2>Administração</h2></div>
     <div class="card"><b>Subir livro</b><p class="small muted" style="margin:4px 0 12px">Só domínio público. O arquivo é aberto e conferido aqui mesmo.</p>
@@ -1098,9 +1178,10 @@ function viewAdmin() {
     <div class="sec"><h2>Convite</h2></div>
     ${CLOUD ? '<div class="card" id="invs"><p class="small muted">Carregando convites…</p></div>' : `<div class="card"><div class="code" id="cd">${esc(S.club.code)}</div><p class="small muted">Mande o código ou o link. Só entra quem tem o convite.</p>
       <div class="row"><button class="btn sm slate" id="cp">${ic('copy')} Copiar convite</button><button class="btn sm ghost" id="ng">Gerar novo código</button></div></div>`}
-    <div class="sec"><h2>Membros</h2><span class="muted small">${S.members.length}</span></div>
+    <div class="sec"><h2>Membros</h2><span class="muted small">${S.members.length} · toque na foto para escolher a ilustração</span></div>
     <div class="card">${S.members.map(memRow).join('')}</div>
   </div>`);
+  $('main').addEventListener('click', e => { const a = e.target.closest('[data-avm]'); if (a) { e.stopPropagation(); pickFor(a.dataset.avm); } }, true);
   const up = $('#up'), drop = $('.drop');
   const handle = async f => { if (!f) return; const k = $('#upm').value; if (await addBookFile(f, k ? monthLabel(k) : '', $('#upmsg'))) viewAdmin(); };
   up.onchange = () => handle(up.files[0]);
@@ -2449,6 +2530,7 @@ function viewEntryCloud(mode = entryMode || (inviteCode ? 'convite' : 'entrar'),
     fora: `<div class="card"><p><b>Esta conta não está no clube.</b></p><p class="small muted">Se você saiu ou foi removido por engano, fale com o administrador.</p><button type="button" class="btn ghost wide" id="so">${ic('out')} Sair</button></div>`,
     aviso: `<div class="card"><p>${note}</p><button type="button" class="btn ghost wide" data-mode="entrar">Ir para Entrar</button></div>`,
   };
+  requestAnimationFrame(hideSplash);
   app.innerHTML = `<div class="entry">
     <span class="logo" role="img" aria-label="Clube do Livro"></span>
     <div class="hero" role="img" aria-label="Ilustração de uma leitora numa poltrona"></div>
@@ -2501,6 +2583,7 @@ async function doEnter() {
   if (!s) { S.me = null; return render(); }
   if (S.me && S.me !== s.user.id) { S = blank(); fixState(); }
   S.me = s.user.id; myEmail = s.user.email || '';
+  const spT = document.querySelector('#splash .sp-t'); if (spT) spT.textContent = 'Carregando o clube…';
   try {
     if (!await cloud.start(S.me)) { S.me = null; saveLocal(); return viewEntryCloud('fora'); }
   } catch (e) {
@@ -2512,6 +2595,7 @@ async function doEnter() {
   if (book(S.monthBook)) { try { await loadBook(S.monthBook); } catch (e) { console.warn(e); } }
   if (location.hash === '' || location.hash === '#') history.replaceState(null, '', '#inicio');
   render();
+  if (s.user.user_metadata?.temp_pw) setTimeout(() => askNewPw(true), 500);
 }
 async function logout() {
   if (R.open) closeReader(true);
@@ -2522,7 +2606,7 @@ async function logout() {
 }
 async function bootCloud() {
   try { await loadScript('vendor/supabase.js'); cloud = window.CDLCloud(CFG, HOOKS); }
-  catch (e) { console.error(e); $('#splash')?.remove(); app.innerHTML = '<div class="entry"><span class="logo" role="img" aria-label="Clube do Livro"></span><p class="lead">Não consegui abrir o app. Confira a internet e recarregue a página.</p></div>'; return; }
+  catch (e) { console.error(e); hideSplash(); app.innerHTML = '<div class="entry"><span class="logo" role="img" aria-label="Clube do Livro"></span><p class="lead">Não consegui abrir o app. Confira a internet e recarregue a página.</p></div>'; return; }
   cloud.auth.on((ev, session) => {
     // nada de chamar o Supabase aqui dentro: só agenda
     if (ev === 'PASSWORD_RECOVERY') { recovering = true; setTimeout(() => viewEntryCloud('novasenha')); }
@@ -2534,7 +2618,6 @@ async function bootCloud() {
   let s = null;
   try { s = await cloud.auth.session(); } catch (e) { console.warn(e); }
   if (location.search || linkErr) history.replaceState(null, '', location.pathname + (linkErr ? '' : location.hash));
-  $('#splash')?.remove();
   if (linkErr && !s) return viewEntryCloud('aviso', 'Esse link expirou ou já foi usado. Entre com e-mail e senha, ou peça um link novo em "Esqueci a senha".');
   if (recovering) return viewEntryCloud('novasenha');
   if (s) return enterCloud();
@@ -2659,7 +2742,6 @@ if ('serviceWorker' in navigator && window.self === window.top && location.proto
 (async () => {
   if (CLOUD) return bootCloud();
   try { await loadBook(S.monthBook); } catch (e) { console.warn(e); }
-  $('#splash')?.remove();
   render();
   setInterval(simTick, 9000);
 })();

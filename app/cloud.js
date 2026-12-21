@@ -26,6 +26,7 @@ window.CDLCloud = function (cfg, A) {
   const str = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
   const hex = (v, d) => HEX.test(v || '') ? v : d;
   const int = v => v == null || v === '' || !isFinite(+v) ? null : Math.max(0, Math.round(+v));
+  const dec = v => v == null || v === '' || !isFinite(+v) ? null : Math.min(5, Math.max(1, Math.round(+v * 10) / 10));
   const ts = v => { const t = Date.parse(v); return isFinite(t) ? t : Date.now(); };
   const iso = t => new Date(t || Date.now()).toISOString();
   const isPt = p => Array.isArray(p) && p.length === 2 && typeof p[0] === 'number' && typeof p[1] === 'number' && isFinite(p[0]) && isFinite(p[1]);
@@ -48,7 +49,8 @@ window.CDLCloud = function (cfg, A) {
     mark: r => ({ id: r.id, bookId: r.book_id, userId: r.user_id, ch: int(r.ch) ?? 0, start: int(r.start_off), end: int(r.end_off), pos: int(r.pos), quote: str(r.quote, 600), type: MTYPES.includes(r.type) ? r.type : 'comment', color: HEX.test(r.color || '') ? r.color : undefined, text: str(r.body, 1000), link: isLink(r.link) ? r.link : undefined, ink: ink(r.ink), at: ts(r.created_at) }),
     reply: r => ({ id: r.id, userId: r.user_id, text: str(r.body, 300), at: ts(r.created_at) }),
     bookmark: r => ({ id: r.id, bookId: r.book_id, ch: int(r.ch) ?? 0, off: int(r.off) ?? 0, pos: int(r.pos), snip: str(r.snip, 120), at: ts(r.created_at) }),
-    rating: r => ({ stars: Math.min(5, Math.max(1, int(r.stars) || 1)), text: str(r.body, 600), fav: str(r.fav, 300), at: ts(r.updated_at) }),
+    rating: r => ({ stars: dec(r.stars), text: str(r.body, 600), fav: str(r.fav, 300), at: ts(r.updated_at) }),
+    vote: r => ({ id: r.id, bookId: r.book_id, memberId: UUID.test(r.member_id || '') ? r.member_id : null, name: str(r.name, 40) || '?', stars: dec(r.stars), text: str(r.body, 600), fav: str(r.fav, 300) }),
     notice: r => ({ id: r.id, icon: ICONS.includes(r.icon) ? r.icon : 'bell', t: str(r.title, 120), d: str(r.body, 280), at: ts(r.created_at), shared: true }),
   };
 
@@ -60,14 +62,15 @@ window.CDLCloud = function (cfg, A) {
     replies: (r, markId) => ({ id: r.id, mark_id: markId, body: str(r.text, 300).trim() || '…' }),
     reactions: (markId, emoji, u) => ({ mark_id: markId, user_id: u, emoji }),
     bookmarks: x => ({ id: x.id, book_id: x.bookId, ch: int(x.ch) ?? 0, off: int(x.off) ?? 0, pos: int(x.pos), snip: str(x.snip, 120) || null }),
-    ratings: (u, bid, r) => ({ user_id: u, book_id: bid, stars: Math.min(5, Math.max(1, int(r.stars) || 1)), body: str(r.text, 600).trim() || null, fav: str(r.fav, 300).trim() || null }),
+    ratings: (u, bid, r) => ({ user_id: u, book_id: bid, stars: dec(r.stars), body: str(r.text, 600).trim() || null, fav: str(r.fav, 300).trim() || null }),
+    book_votes: v => ({ id: v.id, book_id: v.bookId, member_id: UUID.test(v.memberId || '') ? v.memberId : null, name: str(v.name, 40).trim() || '?', stars: dec(v.stars), body: str(v.text, 600).trim() || null, fav: str(v.fav, 300).trim() || null }),
     reading_stats: S => ({ user_id: S.me, data: { stats: S.stats, set: S.set, seenAtt: S.seenAtt, spoil: !!S.spoil } }),
     club: S => ({ id: 1, month_book: UUID.test(S.monthBook || '') ? S.monthBook : null, meet_date: /^\d{4}-\d{2}-\d{2}$/.test(S.club.meet?.date || '') ? S.club.meet.date : null, meet_time: /^\d{2}:\d{2}$/.test(S.club.meet?.time || '') ? S.club.meet.time : null, meet_place: str(S.club.meet?.place, 80) || null }),
     books: b => ({ id: b.id, title: str(b.title, 120) || 'Sem título', author: str(b.author, 80), year: Number.isInteger(b.year) && b.year >= -3000 && b.year <= 2100 ? b.year : null, color: hex(b.color, '#3C5A6E'), blurb: str(b.blurb, 600) || null, month: str(b.month, 40) || null, notes: str(b.notes, 4000).trim() || null, cover: isCover(b.coverImg) ? b.coverImg : null, src: isSrc(b.src) ? b.src : null, file_path: isFile(b.filePath) ? b.filePath : null, type: BTYPES.includes(b.type) ? b.type : 'epub' }),
     notices: n => ({ id: n.id, icon: ICONS.includes(n.icon) ? n.icon : 'bell', title: str(n.t, 120) || 'Aviso', body: str(n.d, 280) }),
   };
-  const PK = { profiles: ['id'], books: ['id'], club: ['id'], progress: ['user_id', 'book_id'], marks: ['id'], replies: ['id'], reactions: ['mark_id', 'user_id', 'emoji'], bookmarks: ['id'], ratings: ['user_id', 'book_id'], notices: ['id'], reading_stats: ['user_id'] };
-  const ORDER = ['profiles', 'books', 'club', 'progress', 'marks', 'replies', 'reactions', 'bookmarks', 'ratings', 'notices', 'reading_stats'];
+  const PK = { profiles: ['id'], books: ['id'], club: ['id'], progress: ['user_id', 'book_id'], marks: ['id'], replies: ['id'], reactions: ['mark_id', 'user_id', 'emoji'], bookmarks: ['id'], ratings: ['user_id', 'book_id'], book_votes: ['id'], notices: ['id'], reading_stats: ['user_id'] };
+  const ORDER = ['profiles', 'books', 'club', 'progress', 'marks', 'replies', 'reactions', 'bookmarks', 'ratings', 'book_votes', 'notices', 'reading_stats'];
   const pkOf = (t, r) => Object.fromEntries(PK[t].map(k => [k, r[k]]));
   // JSON com chaves em ordem (o banco reordena objetos jsonb)
   const ser = v => JSON.stringify(v, (k, x) => x && typeof x === 'object' && !Array.isArray(x) ? Object.keys(x).sort().reduce((o, y) => (o[y] = x[y], o), {}) : x);
@@ -84,11 +87,12 @@ window.CDLCloud = function (cfg, A) {
       for (const [e, who] of Object.entries(mk.reactions || {})) if (who.includes(me) && A.emojiOk(e)) o.reactions.set(mk.id + '|' + e, T.reactions(mk.id, e, me));
     }
     for (const x of S.bm) if (UUID.test(x.id) && UUID.test(x.bookId)) o.bookmarks.set(x.id, T.bookmarks(x));
-    for (const [bid, by] of Object.entries(S.ratings || {})) if (UUID.test(bid) && by[me]?.stars) o.ratings.set(bid, T.ratings(me, bid, by[me]));
+    for (const [bid, by] of Object.entries(S.ratings || {})) if (UUID.test(bid) && by[me] && (by[me].stars || by[me].text || by[me].fav)) o.ratings.set(bid, T.ratings(me, bid, by[me]));
     o.reading_stats.set(me, T.reading_stats(S));
     if (S.admin) {
       o.club.set(1, T.club(S));
       for (const b of S.books) if (UUID.test(b.id)) o.books.set(b.id, T.books(b));
+      for (const v of S.votes || []) if (UUID.test(v.id) && UUID.test(v.bookId)) o.book_votes.set(v.id, T.book_votes(v));
       for (const n of S.notices) if (n.shared && UUID.test(n.id || '')) o.notices.set(n.id, T.notices(n));
     }
     return o;
@@ -172,11 +176,11 @@ window.CDLCloud = function (cfg, A) {
   async function load() {
     const S = A.S(), me = S.me;
     const one = async q => { const { data, error } = await q; if (error) throw error; return data; };
-    const [profiles, books, club, progress, marks, reactions, replies, bms, notices, stats, ratings] = await Promise.all([
+    const [profiles, books, club, progress, marks, reactions, replies, bms, notices, stats, ratings, votes] = await Promise.all([
       all('profiles', 'joined_at'), all('books', 'created_at'), one(sb.from('club').select('*').maybeSingle()), all('progress', 'updated_at'),
       all('marks', 'created_at'), all('reactions', 'created_at'), all('replies', 'created_at'), all('bookmarks', 'created_at'),
       one(sb.from('notices').select('*').order('created_at', { ascending: false }).limit(60)), one(sb.from('reading_stats').select('data').maybeSingle()),
-      all('ratings', 'updated_at'),
+      all('ratings', 'updated_at'), all('book_votes', 'created_at'),
     ]);
     if (!profiles.some(p => p.id === me)) return false; // não é (mais) do clube
     S.members = profiles.map(F.profile);
@@ -193,6 +197,7 @@ window.CDLCloud = function (cfg, A) {
     for (const r of reactions) { const m = byId[r.mark_id]; if (m && A.emojiOk(r.emoji)) { const a = m.reactions[r.emoji] ||= []; if (!a.includes(r.user_id)) a.push(r.user_id); } }
     for (const r of replies) byId[r.mark_id]?.replies.push(F.reply(r));
     S.bm = bms.map(F.bookmark);
+    S.votes = votes.map(F.vote);
     S.ratings = {};
     for (const r of ratings) if (UUID.test(r.book_id || '') && UUID.test(r.user_id || '')) (S.ratings[r.book_id] ||= {})[r.user_id] = F.rating(r);
     S.notices = [...notices.map(F.notice), ...S.notices.filter(n => !n.shared)];
@@ -305,6 +310,12 @@ window.CDLCloud = function (cfg, A) {
         info.user = r.user_id;
         break;
       }
+      case 'book_votes': {
+        if (!UUID.test(r.id || '')) return;
+        const apply = () => { S.votes ||= []; const i = S.votes.findIndex(v => v.id === r.id); if (del) { if (i >= 0) S.votes.splice(i, 1); } else if (i >= 0) S.votes[i] = F.vote(n); else S.votes.push(F.vote(n)); };
+        S.admin ? mineMerge('book_votes', r.id, del ? null : T.book_votes(F.vote(n)), del, apply) : apply();
+        break;
+      }
       case 'notices': {
         if (!UUID.test(r.id || '')) return;
         const apply = () => { const i = S.notices.findIndex(x => x.id === r.id); if (del) { if (i >= 0) S.notices.splice(i, 1); } else if (i < 0) { const x = F.notice(n); S.notices.unshift(x); info.notice = x; } };
@@ -319,7 +330,7 @@ window.CDLCloud = function (cfg, A) {
     const me = A.S().me;
     if (chan) sb.removeChannel(chan);
     chan = sb.channel('clube', { config: { private: true, presence: { key: me } } });
-    for (const t of ['profiles', 'books', 'club', 'progress', 'marks', 'reactions', 'replies', 'notices', 'ratings'])
+    for (const t of ['profiles', 'books', 'club', 'progress', 'marks', 'reactions', 'replies', 'notices', 'ratings', 'book_votes'])
       chan.on('postgres_changes', { event: '*', schema: 'public', table: t }, pl => { try { onChange(t, pl); } catch (e) { console.warn('tempo real', t, e); } });
     chan.on('presence', { event: 'sync' }, () => { const on = new Set(Object.keys(chan.presenceState())); A.S().members.forEach(m => m.now = m.id !== me && on.has(m.id)); A.changed({ t: 'presence' }); });
     chan.subscribe(async st => {
@@ -352,6 +363,7 @@ window.CDLCloud = function (cfg, A) {
     invites: async () => { const { data, error } = await sb.from('invites').select('*').order('created_at', { ascending: false }).limit(50); if (error) throw error; return data; },
     createInvite: async (days = 30, uses = 30) => { const code = newCode(); const { error } = await sb.from('invites').insert({ code, created_by: A.S().me, expires_at: iso(Date.now() + days * 864e5), max_uses: uses }); if (error) throw error; return code; },
     setInvite: async (code, active) => { const { error } = await sb.from('invites').update({ active }).eq('code', code); if (error) throw error; },
+    setAvatar: async (id, avatar) => { const { error } = await sb.from('profiles').update({ avatar: isAvatar(avatar) ? avatar : null }).eq('id', id); if (error) throw error; },
     setRole: async (id, role) => { const { error } = await sb.from('profiles').update({ role }).eq('id', id); if (error) throw error; },
     removeMember: async id => { const { error } = await sb.from('profiles').delete().eq('id', id); if (error) throw error; },
     // conta criada pelo admin, já confirmada (função no servidor, que guarda a chave secreta)
@@ -384,7 +396,7 @@ window.CDLCloud = function (cfg, A) {
     signUp: (email, password, invite, name) => sb.auth.signUp({ email, password, options: { data: { invite, name }, emailRedirectTo: site() } }),
     checkInvite: async code => { const { data, error } = await sb.rpc('check_invite', { p_code: code }); if (error) throw error; return !!data; },
     reset: email => sb.auth.resetPasswordForEmail(email, { redirectTo: site() }),
-    newPassword: password => sb.auth.updateUser({ password }),
+    newPassword: password => sb.auth.updateUser({ password, data: { temp_pw: false } }),
     signOut: async () => { if (chan) { sb.removeChannel(chan); chan = null; } clearTimeout(timer); last = {}; try { localStorage.removeItem(LKEY); } catch { } await sb.auth.signOut(); },
     leave: async () => { await sync(); const { error } = await sb.rpc('leave_club'); if (error) throw error; },
     on: f => sb.auth.onAuthStateChange(f),

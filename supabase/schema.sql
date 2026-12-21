@@ -127,11 +127,24 @@ create table if not exists public.replies (
 create table if not exists public.ratings (
   user_id    uuid not null default auth.uid() references public.profiles (id) on delete cascade,
   book_id    uuid not null references public.books (id) on delete cascade,
-  stars      smallint not null check (stars between 1 and 5),
+  stars      numeric(2,1) constraint ratings_stars_check check (stars is null or stars between 1 and 5),  -- 4,2 · 4,5 · 5
   body       text check (char_length(body) <= 600),
   fav        text check (char_length(fav) <= 300),
   updated_at timestamptz not null default now(),
-  primary key (user_id, book_id)
+  primary key (user_id, book_id),
+  constraint ratings_has_something check (stars is not null or char_length(btrim(coalesce(body, ''))) > 0 or char_length(btrim(coalesce(fav, ''))) > 0)
+);
+
+-- notas do histórico lançadas pelo admin (livros de antes do app; inclui quem já saiu: fica o nome)
+create table if not exists public.book_votes (
+  id         uuid primary key default gen_random_uuid(),
+  book_id    uuid not null references public.books (id) on delete cascade,
+  member_id  uuid references public.profiles (id) on delete set null,
+  name       text not null check (char_length(btrim(name)) between 1 and 40),
+  stars      numeric(2,1) check (stars is null or stars between 1 and 5),
+  body       text check (char_length(body) <= 600),
+  fav        text check (char_length(fav) <= 300),
+  created_at timestamptz not null default now()
 );
 
 create table if not exists public.bookmarks (
@@ -303,6 +316,7 @@ alter table public.bookmarks        enable row level security;
 alter table public.notices          enable row level security;
 alter table public.reading_stats    enable row level security;
 alter table public.ratings          enable row level security;
+alter table public.book_votes       enable row level security;
 
 -- visitantes sem login não acessam nada
 revoke all on all tables in schema public from anon;
@@ -375,6 +389,8 @@ create policy rat_read on public.ratings for select to authenticated using (publ
 create policy rat_ins  on public.ratings for insert to authenticated with check (user_id = auth.uid() and public.is_member());
 create policy rat_upd  on public.ratings for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
 create policy rat_del  on public.ratings for delete to authenticated using (user_id = auth.uid());
+create policy votes_read  on public.book_votes for select to authenticated using (public.is_member());
+create policy votes_admin on public.book_votes for all to authenticated using (public.is_admin()) with check (public.is_admin());
 create policy stats_own on public.reading_stats for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid() and public.is_member());
 
 -- ---------- arquivos dos livros (Storage) ----------
@@ -396,7 +412,7 @@ create policy books_files_delete on storage.objects for delete to authenticated 
 do $$
 declare t text;
 begin
-  foreach t in array array['club', 'profiles', 'books', 'progress', 'marks', 'reactions', 'replies', 'notices', 'ratings'] loop
+  foreach t in array array['club', 'profiles', 'books', 'progress', 'marks', 'reactions', 'replies', 'notices', 'ratings', 'book_votes'] loop
     if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
       execute format('alter publication supabase_realtime add table public.%I', t);
     end if;
