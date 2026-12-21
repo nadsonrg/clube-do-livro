@@ -306,10 +306,12 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 // iPhone/iPad: a tela cheia do Safari põe uma faixa cinza por cima do topo; o app instalado já ocupa a tela toda
 const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 // a faixa da hora/bateria acompanha a cor de fundo (do leitor ou do app)
-function setBar(color) {
+function setBar(color, reader) {
   const m = document.querySelector('meta[name="theme-color"]'); color = (color || '').trim();
   if (m && color) m.content = color;
+  // o iOS 26 pinta a faixa da hora a partir do fundo da página: html e body acompanham a cor do leitor
   document.documentElement.style.background = color || '';
+  document.body.style.background = reader && color ? color : '';
 }
 function autoFull(el) {
   if (IOS || isFull() || window.top !== window) return;
@@ -958,7 +960,7 @@ function closeReader(silent) {
   if (R.drawing) drawMode(false);
   autoStop(true);
   clearTimeout(wakeT); setAwake(false);
-  setBar(getComputedStyle(document.body).backgroundColor);
+  document.body.style.background = ''; setBar(getComputedStyle(document.body).backgroundColor, false); document.documentElement.style.background = '';
   if (isFull()) (document.exitFullscreen || document.webkitExitFullscreen)?.call(document).catch?.(() => { });
   trackTime(); savePos(R.anchor); R.open = false; me() && (me().now = false); save();
   R.ro?.disconnect(); removeEventListener('keydown', onKey); document.removeEventListener('selectionchange', onSel);
@@ -970,7 +972,7 @@ function applySettings(keep = true) {
   const s = S.set, el = R.el; if (!el || !R.open) return;
   const off = keep && R.bk ? (R.anchor ?? firstOffset()) : null;
   el.dataset.rt = s.theme;
-  setBar(getComputedStyle(el).getPropertyValue('--rbg'));
+  setBar(getComputedStyle(el).getPropertyValue('--rbg'), true);
   const W = R.view.clientWidth, H = R.view.clientHeight;
   // tablet deitado: duas páginas lado a lado, como um livro aberto
   R.spread = s.mode === 'paged' && s.spread !== false && W >= 900 && W > H * 1.1;
