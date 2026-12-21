@@ -11,6 +11,7 @@ const H = 3600e3;
 
 /* ---------- ícones (traço, estilo das artes) ---------- */
 const P = {
+  grid: '<rect x="4" y="4" width="6.5" height="7" rx="1"/><rect x="13.5" y="4" width="6.5" height="7" rx="1"/><rect x="4" y="13" width="6.5" height="7" rx="1"/><rect x="13.5" y="13" width="6.5" height="7" rx="1"/>',
   star: '<path d="M12 3.6l2.5 5.2 5.7.8-4.1 4 1 5.6L12 16.5l-5.1 2.7 1-5.6-4.1-4 5.7-.8z"/>',
   chart: '<path d="M4 20h16M7 16v-5M12 16V7M17 16v-8"/>',
   home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
@@ -1259,7 +1260,7 @@ async function openReader(bid = S.monthBook, target) {
     <div class="r-view" id="rview"><div class="r-page" id="rpage"><div class="r-content" id="rc"></div></div><div class="r-ribbon" id="rrib"></div><button class="r-att" id="ratt" aria-live="polite"></button><div class="r-here" id="rhere" aria-live="polite"></div><div class="r-dim" id="rdim"></div><div class="r-load" id="rload">Abrindo o livro…</div></div>
     <div class="r-bot"><div class="meta"><button class="stat" id="rpg" aria-label="Trocar informação">&nbsp;</button><button class="stat" id="rpct" aria-label="Trocar informação">&nbsp;</button></div>
       <input type="range" id="rsl" min="0" max="1000" value="0" aria-label="Posição no livro">
-      <div class="acts"><button class="ib" id="rnotes">${ic('note')} <span>Notas</span></button><button class="ib" id="rquiet" aria-label="Esconder comentários e riscos" aria-pressed="false"></button><button class="ib" id="rauto" aria-label="Rolagem automática" aria-pressed="false">${ic('play')} <span>Auto</span></button><button class="ib" id="rmode">${ic('moon')} <span id="rthm"></span></button></div></div>`;
+      <div class="acts"><button class="ib" id="rgridb" aria-label="Ver as páginas">${ic('grid')} <span>Páginas</span></button><button class="ib" id="rnotes">${ic('note')} <span>Notas</span></button><button class="ib" id="rquiet" aria-label="Esconder comentários e riscos" aria-pressed="false"></button><button class="ib" id="rauto" aria-label="Rolagem automática" aria-pressed="false">${ic('play')} <span>Auto</span></button><button class="ib" id="rmode">${ic('moon')} <span id="rthm"></span></button></div></div>`;
   document.body.append(el); document.body.style.overflow = 'hidden';
   autoFull(el);
   R.el = el; R.view = $('#rview'); R.pageEl = $('#rpage'); R.c = $('#rc');
@@ -1274,7 +1275,7 @@ async function openReader(bid = S.monthBook, target) {
   $('#rpg').onclick = () => { const o = ['chap', 'book', 'chleft', 'loc']; S.set.statL = o[(o.indexOf(S.set.statL) + 1) % o.length]; save(); afterMove(R.anchor); };
   $('#rpct').onclick = () => { const o = ['pct', 'left', 'chnum']; S.set.statR = o[(o.indexOf(S.set.statR) + 1) % o.length]; save(); afterMove(R.anchor); };
   R.lastT = Date.now(); R.attKey = null; R.hereKey = null;
-  $('#rtoc').onclick = showToc; $('#rset').onclick = showSettings; $('#rnotes').onclick = showChapterNotes; $('#rgrp').onclick = showGroupSheet;
+  $('#rtoc').onclick = showToc; $('#rset').onclick = showSettings; $('#rnotes').onclick = showChapterNotes; $('#rgridb').onclick = showPageGrid; $('#rgrp').onclick = showGroupSheet;
   $('#rmode').onclick = () => { const order = ['light', 'sepia', 'dark']; S.set.theme = order[(order.indexOf(S.set.theme) + 1) % 3]; save(); applySettings(); };
   const sl = $('#rsl');
   sl.oninput = () => { const pos = sl.value / 1000 * R.bk.total; $('#rpg').textContent = `Ir para ${chapLabel(b, pos)}`; };
@@ -2069,6 +2070,80 @@ function bmBook(b, bms, here, total) {
   </div>`;
 }
 const bmRow = x => `<a href="#" data-bm="${x.id}"><span class="n bmn">${ic('bm')}</span><span class="t">${esc(chapLabel(book(x.bookId), x.pos))}<span class="tiny muted" style="display:block">“${esc((x.snip || '').slice(0, 70))}…” · ${ago(x.at)}</span></span><button class="ib sm" data-bmx="${x.id}" aria-label="Remover marcador">${ic('x')}</button></a>`;
+// visão das páginas (como o "virar páginas" do Kindle): miniaturas reais, por capítulo; toque para ir
+function showPageGrid() {
+  if (!R.bk || $('#rgrid')) return;
+  const bk = book(R.bid), W = R.view.clientWidth, H = R.view.clientHeight;
+  const cols = Math.max(3, Math.min(5, Math.floor(W / 200))), gap = W < 500 ? 12 : 18;
+  const tw = Math.floor((Math.min(W, 1100) - 32 - gap * (cols - 1)) / cols), th = Math.round(tw * H / W), k = tw / W;
+  const paged = S.set.mode === 'paged', cpp = R.cpp || 1200, bms = S.bm.filter(x => x.bookId === R.bid);
+  const g = document.createElement('div'); g.id = 'rgrid'; g.setAttribute('role', 'dialog'); g.setAttribute('aria-label', 'Páginas do livro');
+  g.style.setProperty('--tw', tw + 'px'); g.style.setProperty('--th', th + 'px'); g.style.setProperty('--gap', gap + 'px'); g.style.setProperty('--cols', cols);
+  g.innerHTML = `<div class="g-top"><b>${esc(bk.title)}</b><span class="tiny">${R.bk.chapters.length} capítulos</span><button class="ib" id="gx" aria-label="Fechar">${ic('x')}</button></div>
+    <div class="g-body">${R.bk.chapters.map((c, i) => { const est = Math.max(1, Math.round(c.len / cpp)) + (i === 0 ? 1 : 0); return `<section class="g-ch" data-gch="${i}"><h3>${esc(c.title)}</h3><div class="g-pages" style="min-height:${Math.ceil(est / cols) * (th + 34 + gap)}px"></div></section>`; }).join('')}</div>`;
+  R.el.append(g);
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // "fantasma": a página em tamanho real voando de/para uma miniatura
+  const fly = (th, out, done) => {
+    if (reduce || !th) return done?.();
+    const pr = R.el.getBoundingClientRect(), vr = R.view.getBoundingClientRect(), tr = th.getBoundingClientRect();
+    const gh = document.createElement('div'); gh.className = 'g-ghost';
+    gh.innerHTML = th.querySelector('.g-pg').outerHTML;
+    const pg = gh.firstChild; pg.style.transform = 'none';
+    gh.style.cssText = `left:${vr.left - pr.left}px;top:${vr.top - pr.top}px;width:${W}px;height:${H}px`;
+    const to = `translate(${tr.left - vr.left}px,${tr.top - vr.top}px) scale(${tr.width / W},${tr.height / H})`;
+    gh.style.transform = out ? to : 'none'; gh.style.borderRadius = out ? (6 * W / tr.width) + 'px' : '0';
+    R.el.append(gh); th.style.visibility = 'hidden';
+    gh.getBoundingClientRect();
+    gh.style.transition = 'transform .38s cubic-bezier(.2,.75,.25,1), border-radius .38s';
+    gh.style.transform = out ? 'none' : to; gh.style.borderRadius = out ? '0' : (6 * W / tr.width) + 'px';
+    setTimeout(() => { th.style.visibility = ''; done?.(); setTimeout(() => gh.remove(), out ? 60 : 0); }, 400);
+  };
+  requestAnimationFrame(() => requestAnimationFrame(() => { g.classList.add('on'); fly($('.g-th.here', g), false); }));
+  // medidor escondido com o mesmo estilo do leitor (fonte, tamanho, margens, colunas)
+  const probe = document.createElement('div'); probe.className = 'g-probe paged';
+  probe.style.cssText = `width:${W}px;height:${R.pageEl.clientHeight}px;padding:${getComputedStyle(R.pageEl).padding}`;
+  probe.innerHTML = '<div class="r-content"></div>'; g.append(probe);
+  const pc = probe.firstChild, ph = R.pageEl.clientHeight - parseFloat(getComputedStyle(R.pageEl).paddingTop) - parseFloat(getComputedStyle(R.pageEl).paddingBottom);
+  pc.style.height = ph + 'px';
+  const htmlOf = i => (i === 0 ? `<div class="r-cover r-x">${cover(bk)}</div>` : '') + R.bk.chapters[i].html + `<p class="endch r-x">${i === R.bk.chapters.length - 1 ? 'Fim' : '❦'}<span class="gsent"></span></p>`;
+  const build = sec => {
+    const i = +sec.dataset.gch, c = R.bk.chapters[i], html = htmlOf(i);
+    pc.innerHTML = html;
+    const sent = $('.gsent', pc), x = sent.getBoundingClientRect().left - pc.getBoundingClientRect().left;
+    const n = Math.min(80, Math.max(1, Math.floor(x / W) + 1));
+    const box = $('.g-pages', sec), body = $('.g-body', g), above = sec.getBoundingClientRect().bottom < body.getBoundingClientRect().top + 60, h0 = sec.offsetHeight;
+    box.style.minHeight = '';
+    let last = 0;
+    box.innerHTML = Array.from({ length: n }, (_, j) => {
+      const at = c.start + Math.round(j / n * c.len), pg = last = Math.max(Math.floor(at / cpp) + 1, last + 1);
+      const here = i === R.ch && (paged ? j === R.page : j === Math.min(n - 1, Math.floor((R.anchor ?? 0) / Math.max(1, c.len) * n)));
+      const bm = bms.some(x => x.ch === i && Math.min(n - 1, Math.floor(x.off / Math.max(1, c.len) * n)) === j);
+      return `<button class="g-th${here ? ' here' : ''}" data-gp="${i}:${j}:${n}" aria-label="${esc(c.title)}, página ${j + 1} de ${n}${here ? ' (você está aqui)' : ''}">
+        <span class="g-pg" style="width:${W}px;height:${H}px;transform:scale(${k})"><span class="g-in r-content" style="height:${ph}px;transform:translateX(${-j * W}px)">${html}</span></span>${bm ? '<i class="g-bm" aria-hidden="true"></i>' : ''}</button><span class="g-n">${pg}</span>`;
+    }).map(t => `<div class="g-cell">${t}</div>`).join('');
+    $('h3', sec).dataset.n = n === 1 ? '1 página' : n + ' páginas';
+    sec.dataset.done = 1;
+    if (above) body.scrollTop += sec.offsetHeight - h0; // capítulo acima carregou: não deixa a tela pular
+  };
+  const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting && !e.target.dataset.done) { build(e.target); io.unobserve(e.target); } }), { root: $('.g-body', g), rootMargin: '900px 0px' });
+  const cur = $(`[data-gch="${R.ch}"]`, g); [R.ch, R.ch - 1, R.ch + 1].forEach(i => { const x = $(`[data-gch="${i}"]`, g); x && build(x); });
+  $$('.g-ch', g).forEach(sec => sec.dataset.done || io.observe(sec));
+  { const h = $('.g-th.here', g) || cur, bd = $('.g-body', g); bd.scrollTop = h.offsetTop - bd.offsetTop - Math.max(70, (bd.clientHeight - h.offsetHeight) / 3); }
+  const close = th => { io.disconnect(); removeEventListener('keydown', esc1, true); R.showGrid = null;
+    if (th && !reduce) { fly(th, true); g.classList.add('leaving'); setTimeout(() => g.remove(), 420); return; }
+    g.classList.remove('on'); setTimeout(() => g.remove(), 250); };
+  const esc1 = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } else if (['ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', ' '].includes(e.key)) e.stopPropagation(); };
+  addEventListener('keydown', esc1, true);
+  $('#gx', g).onclick = () => close($('.g-th.here', g));
+  $('.g-body', g).onclick = e => {
+    const t = e.target.closest('[data-gp]'); if (!t) return;
+    const [ch, j, n] = t.dataset.gp.split(':').map(Number);
+    if (paged) { render1(ch); setPage(j); afterMove(); } else show(ch, Math.round(j / n * R.bk.chapters[ch].len));
+    close(t);
+  };
+  R.showGrid = close;
+}
 function showToc() {
   const b = book(R.bid);
   const at = {}; S.members.filter(m => m.id !== S.me).forEach(m => { const c = chapAt(b, prog(m.id, b.id).pos || 0); (at[c] ||= []).push(m); });
