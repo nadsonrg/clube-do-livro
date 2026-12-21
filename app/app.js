@@ -119,7 +119,8 @@ try { S = JSON.parse(localStorage.getItem(KEY)); } catch { S = null; }
 if (!S || S.v !== 1) S = CLOUD ? blank() : seed();
 S.books.forEach(b => { if (b.src === 'books/dom-casmurro.epub') b.src = 'books/dom-casmurro.json'; if (b.id === 'dom' && !b.coverImg) b.coverImg = 'img/capa-dom.jpg'; if (b.id === 'cor' && b.color === '#262320') b.color = '#7a3b2e'; });
 // preferências novas entram sem apagar o que já foi salvo
-S.set = { theme: 'light', font: 'Literata', size: 19, lh: 1.6, margin: 1, bright: 100, mode: 'paged', anim: 'curl', live: true, presence: true, statL: 'chap', statR: 'pct', ...S.set };
+S.set = { theme: 'light', font: 'Literata', size: 19, lh: 1.6, margin: 1, bright: 100, mode: 'paged', anim: 'cinema', live: true, presence: true, statL: 'chap', statR: 'pct', ...S.set };
+if (S.set.animV !== 2) { S.set.anim = 'cinema'; S.set.animV = 2; }
 const fixState = () => { S.bm ||= []; S.seenAtt ||= {}; S.hist ||= {}; S.stats ||= { ms: {}, days: {} }; S.club.started ||= Date.now() - 20 * 864e5; };
 fixState();
 let cloud = null;
@@ -1361,9 +1362,17 @@ function curlSession(dir, oldOv) {
 }
 
 /* ---------- cinema: abertura de capítulo com letreiro; dentro do capítulo, o texto entra em cena ---------- */
+function cineReveal(dur, delay = 0) {
+  const P = R.pageEl, st = P.style, g = 'linear-gradient(180deg, #000 0 42%, transparent 58%)';
+  const canMask = CSS.supports('mask-image', g) || CSS.supports('-webkit-mask-image', g);
+  if (canMask) { st.webkitMaskImage = st.maskImage = g; st.webkitMaskSize = st.maskSize = '100% 260%'; st.webkitMaskRepeat = st.maskRepeat = 'no-repeat'; st.webkitMaskPosition = st.maskPosition = '0 100%'; }
+  const a = P.animate([{ opacity: 0, transform: 'translateY(10px)', ...(canMask ? { maskPosition: '0 100%', webkitMaskPosition: '0 100%' } : {}) },
+    { opacity: 1, transform: 'none', ...(canMask ? { maskPosition: '0 0', webkitMaskPosition: '0 0' } : {}) }], { duration: dur, delay, easing: 'cubic-bezier(.25,.7,.25,1)', fill: 'backwards' });
+  const clean = () => { st.webkitMaskImage = st.maskImage = st.webkitMaskSize = st.maskSize = st.webkitMaskRepeat = st.maskRepeat = st.webkitMaskPosition = st.maskPosition = ''; };
+  return a.finished.then(clean, clean);
+}
 async function cinemaTurn(ov, chChanged, dir) {
   const V = R.view;
-  const vis = () => { const vr = V.getBoundingClientRect(); return $$('p,h1,h2,h3,blockquote,.chead > *', R.c).filter(el => { const r = el.getBoundingClientRect(); return r.right > vr.left + 4 && r.left < vr.right - 4 && r.bottom > vr.top && r.top < vr.bottom; }).slice(0, 18); };
   if (chChanged && dir > 0) {
     const c = R.bk.chapters[R.ch], m = c.title.match(/^([IVXLC]+)\.?\s*(.*)$/), num = m ? m[1] : String(R.ch + 1), name = m ? m[2] : c.title;
     const scr = document.createElement('div'); scr.className = 'cine';
@@ -1382,16 +1391,16 @@ async function cinemaTurn(ov, chChanged, dir) {
     o(scr, [{ backgroundColor: 'rgba(15,13,12,.985)' }, { backgroundColor: 'rgba(15,13,12,0)' }], { duration: 600, easing: 'ease-in-out' });
     o($('.bar.t', scr), [{ transform: 'translateY(0)' }, { transform: 'translateY(-100%)' }], { duration: 700, delay: 150, easing: 'cubic-bezier(.6,0,.4,1)' });
     o($('.bar.b', scr), [{ transform: 'translateY(0)' }, { transform: 'translateY(100%)' }], { duration: 700, delay: 150, easing: 'cubic-bezier(.6,0,.4,1)' });
-    const els = vis(); els.forEach((el, i) => el.animate([{ opacity: 0, transform: 'translateY(18px)', filter: 'blur(6px)' }, { opacity: 1, transform: 'none', filter: 'blur(0)' }], { duration: 900, delay: 250 + i * 110, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'backwards' }));
-    await new Promise(r => setTimeout(r, 700)); scr.remove();
+    const rv = cineReveal(1000, 200);
+    await new Promise(r => setTimeout(r, 700)); scr.remove(); await rv;
     return;
   }
   // dentro do capítulo: um corte rápido e o texto entra em cena, parágrafo a parágrafo
   const fl = document.createElement('div'); fl.className = 'cine-flash'; V.append(fl);
-  ov.animate([{ opacity: 1, filter: 'blur(0)', transform: 'scale(1)' }, { opacity: 0, filter: 'blur(4px)', transform: `scale(1.03) translateX(${-dir * 10}px)` }], { duration: 300, easing: 'ease-in', fill: 'forwards' });
-  fl.animate([{ opacity: 0 }, { opacity: .5, offset: .4 }, { opacity: 0 }], { duration: 520, easing: 'ease-out' });
-  const els = vis(); const an = els.map((el, i) => el.animate([{ opacity: 0, transform: 'translateY(12px)', filter: 'blur(5px)' }, { opacity: 1, transform: 'none', filter: 'blur(0)' }], { duration: 650, delay: 140 + i * 70, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'backwards' }));
-  await Promise.all(an.map(a => a.finished).concat(new Promise(r => setTimeout(r, 520))));
+  ov.style.zIndex = 5;
+  ov.animate([{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: `scale(1.025) translateX(${-dir * 10}px)` }], { duration: 220, easing: 'ease-in', fill: 'forwards' });
+  fl.animate([{ opacity: 0 }, { opacity: .5, offset: .4 }, { opacity: 0 }], { duration: 480, easing: 'ease-out' });
+  await Promise.all([cineReveal(600, 200), new Promise(r => setTimeout(r, 480))]);
   fl.remove();
 }
 
@@ -1656,20 +1665,21 @@ function composer(type, video) {
 /* ---------- folhas do leitor ---------- */
 /* livro visto de cima, com as fitas dos marcadores saindo entre as folhas */
 const BMC = ['#C85A32', '#3C5A6E', '#4E6E58', '#b5832c', '#8a4f7d', '#2f7f86'];
+// livro de capa dura (imagem) com as fitas saindo de entre as folhas, por trás da capa
 function bmBook(b, bms, here, total) {
   total = total || b.meta?.total || 1;
-  let prev = -1, fan = 0;
-  const flags = bms.map((x, i) => {
-    const xp = x.pos / total * 100;
-    fan = prev >= 0 && xp - prev < 4 ? fan + 1 : 0; prev = xp;
-    const r = -12 + (fan % 4) * 14 - (fan >= 4 ? 6 : 0), h = 34 + (i % 3) * 8 + (fan ? 4 : 0);
-    return `<button class="bmflag" data-bm="${x.id}" style="--x:${xp.toFixed(2)}%;--k:${BMC[i % BMC.length]};--d:${i * 70}ms;--h:${h}px;--r:${r}deg" aria-label="Marcador ${i + 1}: ${esc(chapLabel(b, x.pos))}"><i><span>${i + 1}</span></i></button>`;
+  const X = f => 8 + Math.max(0, Math.min(1, f)) * 84; // faixa das folhas na imagem, em %
+  const hx = X(here);
+  let prev = -1e9, fan = 0;
+  const rib = bms.map((x, i) => {
+    const xp = 24 + Math.max(0, Math.min(1, x.pos / total)) * 69; // borda de trás da capa, em perspectiva
+    fan = xp - prev < 5 ? fan + 1 : 0; prev = xp;
+    const r = (fan % 2 ? 1 : -1) * Math.min(14, fan * 6) - (fan ? 0 : (i % 3) - 1) * 2;
+    return `<button class="bbr" data-bm="${x.id}" style="--x:${xp.toFixed(2)}%;--r:${r}deg;--d:${i * 80}ms;--s:${(1 - (i % 3) * .07 + (fan ? .06 : 0)).toFixed(2)}" aria-label="Marcador ${i + 1}: ${esc(chapLabel(b, x.pos))}"><img src="img/bm-${(i % 6) + 1}.webp" alt="" draggable="false"><span>${i + 1}</span></button>`;
   }).join('');
-  const hx = (Math.max(0, Math.min(1, here)) * 100).toFixed(2);
   return `<div class="bmbook" aria-label="Seu livro com ${bms.length} marcadores">
-    <div class="bb-flags">${flags}</div>
-    <div class="bb-body"><span class="bb-cv l"></span><span class="bb-pages"><span class="bb-read" style="width:${hx}%"></span>${bms.map(x => `<span class="bb-slit" style="--x:${(x.pos / total * 100).toFixed(2)}%"></span>`).join('')}</span><span class="bb-cv r"></span></div>
-    <div class="bb-foot"><span class="bb-here" style="--x:${hx}%">você</span><span>Início</span><span class="tiny">${esc(b.title)}</span><span>Fim</span></div>
+    <div class="bb2"><div class="bb2-book">${rib}<img class="bb2-img" src="img/bm-book.webp" alt="" draggable="false"><span class="bb2-read" style="width:${Math.max(0, hx - 7.6).toFixed(2)}%"></span></div></div>
+    <div class="bb-foot"><span class="bb-here" style="--x:${hx.toFixed(2)}%">você</span><span>Início</span><span class="tiny">${esc(b.title)}</span><span>Fim</span></div>
   </div>`;
 }
 const bmRow = x => `<a href="#" data-bm="${x.id}"><span class="n bmn">${ic('bm')}</span><span class="t">${esc(chapLabel(book(x.bookId), x.pos))}<span class="tiny muted" style="display:block">“${esc((x.snip || '').slice(0, 70))}…” · ${ago(x.at)}</span></span><button class="ib sm" data-bmx="${x.id}" aria-label="Remover marcador">${ic('x')}</button></a>`;

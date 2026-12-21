@@ -4,6 +4,7 @@
 const VERSION = 'cdl-v1';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'epub.js', 'formats.js', 'cloud.js', 'config.js', 'manifest.webmanifest',
   'vendor/jszip.min.js', 'vendor/supabase.js', 'img/logo.png', 'img/reader.png', 'img/capa-dom.jpg', 'img/icon-192.png',
+  'img/bm-book.webp', 'img/bm-1.webp', 'img/bm-2.webp', 'img/bm-3.webp', 'img/bm-4.webp', 'img/bm-5.webp', 'img/bm-6.webp',
   'img/m1.jpg', 'img/m2.jpg', 'img/m3.jpg', 'img/m4.jpg', 'img/m5.jpg', 'img/m6.jpg', 'img/m7.jpg', 'img/m8.jpg'];
 
 self.addEventListener('install', e => {
