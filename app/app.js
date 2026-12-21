@@ -2931,19 +2931,34 @@ function fxTick(now) {
   x.textAlign = 'center'; x.textBaseline = 'middle';
   if (s.sleigh && !ending && now > FX.sleigh && SANTA.ok) {
     FX.sleigh = now + rnd(22000, 38000);
-    const sw = Math.min(W < 500 ? W * .62 : 340, 360);
-    FX.parts.push({ sl: 1, x: -sw - 20, y: rnd(H * .12, H * .3), vx: rnd(1.7, 2.3) * (W < 500 ? 1 : 1.3), w: sw, h: sw * SANTA.img.height / SANTA.img.width, ph: rnd(0, 6) });
+    const sw = Math.min(W < 500 ? W * .62 : 340, 360), sh = sw * SANTA.img.height / SANTA.img.width;
+    // cada passagem faz um caminho diferente, em sequência: →, ←, subindo, mergulho, subindo ao contrário
+    const R = [
+      [-sw, H * .2, W + sw, H * .12, -H * .05],
+      [W + sw, H * .28, -sw, H * .16, -H * .06],
+      [-sw * .6, H * .88, W + sw * .6, H * .06, -H * .08],
+      [-sw, H * .12, W + sw, H * .14, H * .32],
+      [W + sw * .6, H * .9, -sw * .6, H * .1, -H * .06],
+    ][(FX.sIdx = ((FX.sIdx ?? -1) + 1) % 5)];
+    const dist = Math.hypot(R[2] - R[0], R[3] - R[1]) * 1.1;
+    FX.parts.push({ sl: 1, R, u: 0, du: (W < 500 ? 2.1 : 3) / dist, w: sw, h: sh, ph: rnd(0, 6) });
   }
   const add = []; // o que nasce durante o quadro entra depois (o filtro trabalha numa cópia)
+  const slAt = (R, u) => [R[0] + (R[2] - R[0]) * u, R[1] + (R[3] - R[1]) * u + R[4] * Math.sin(Math.PI * u)];
   FX.parts = FX.parts.filter(p => {
     if (p.sl) {
-      // o trenó sobe um pouco ao atravessar, balançando; a magia sai de trás dele
-      p.x += p.vx; const prog = (p.x + p.w) / (W + p.w), yy = p.y - prog * H * .06 + Math.sin(t * 2.2 + p.ph) * 7, tilt = Math.sin(t * 2.2 + p.ph + 1) * .035 - .04;
-      const bx = p.x + p.w * .06, by = yy + p.h * .62;
-      for (let k = 0; k < 3; k++) add.push({ mg: 1, x: bx + rnd(-6, 6), y: by + rnd(-p.h * .25, p.h * .2), vx: -rnd(.3, 1.4), vy: rnd(-.25, .45), life: 1, r: rnd(1.8, 4.6), rot: rnd(0, 3), c: ['#FFE08A', '#FFF6D0', '#FFD45E', '#CFE8FF', '#FFFFFF'][Math.floor(Math.random() * 5)] });
-      x.save(); x.globalAlpha = 1; x.translate(p.x + p.w / 2, yy + p.h / 2); x.rotate(tilt);
+      // segue o caminho balançando, inclinado para onde vai; a magia sai de trás dele
+      p.u += p.du; if (p.u >= 1) return false;
+      const [cx, cy0] = slAt(p.R, p.u), [nx, ny] = slAt(p.R, Math.min(1, p.u + .01)), cy = cy0 + Math.sin(t * 2.2 + p.ph) * 6;
+      const flip = nx < cx, dx = Math.abs(nx - cx) || .001, dy = ny - cy0;
+      const ang = Math.max(-.6, Math.min(.6, Math.atan2(dy, dx))) + Math.sin(t * 2.2 + p.ph + 1) * .03;
+      // ponto de trás do trenó (local) levado para a tela
+      const lx = -p.w * .44, ly = p.h * .12, rx = lx * Math.cos(ang) - ly * Math.sin(ang), ry = lx * Math.sin(ang) + ly * Math.cos(ang);
+      const bx = cx + (flip ? -rx : rx), by = cy + ry, back = flip ? 1 : -1;
+      for (let k = 0; k < 3; k++) add.push({ mg: 1, x: bx + rnd(-6, 6), y: by + rnd(-p.h * .22, p.h * .2), vx: back * rnd(.3, 1.4), vy: rnd(-.25, .45) - dy * .15, life: 1, r: rnd(1.8, 4.6), rot: rnd(0, 3), c: ['#FFE08A', '#FFF6D0', '#FFD45E', '#CFE8FF', '#FFFFFF'][Math.floor(Math.random() * 5)] });
+      x.save(); x.globalAlpha = 1; x.translate(cx, cy); if (flip) x.scale(-1, 1); x.rotate(ang);
       x.shadowColor = 'rgba(255,220,140,.45)'; x.shadowBlur = 18; x.drawImage(SANTA.img, -p.w / 2, -p.h / 2, p.w, p.h); x.restore();
-      return p.x < W + 40;
+      return true;
     }
     if (p.mg) {
       // estrelinha de 4 pontas que pisca e se apaga
