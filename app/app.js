@@ -1706,11 +1706,11 @@ function bmBook(b, bms, here, total) {
   const X = f => 8 + Math.max(0, Math.min(1, f)) * 84; // faixa das folhas na imagem, em %
   const hx = X(here);
   let prev = -1e9, fan = 0;
+  // fitas saindo de uma fresta reta entre as folhas; juntas, ficam lado a lado (nunca tortas)
   const rib = bms.map((x, i) => {
-    const xp = 16 + Math.max(0, Math.min(1, x.pos / total)) * 76; // em cima da capa, depois da lombada
-    fan = xp - prev < 5 ? fan + 1 : 0; prev = xp;
-    const r = (fan % 2 ? 1 : -1) * Math.min(14, fan * 6) - (fan ? 0 : (i % 3) - 1) * 2;
-    return `<button class="bbr" data-bm="${x.id}" style="--c:${[.442, .442, .442, .5, .546, .442][i % 6]};--t:${[18, 18, 18, 39, 30, 18][i % 6]}%;--x:${xp.toFixed(2)}%;--r:${r}deg;--d:${i * 80}ms;--s:${(1 - (i % 3) * .07 + (fan ? .06 : 0)).toFixed(2)}" aria-label="Marcador ${i + 1}: ${esc(chapLabel(b, x.pos))}"><img src="img/bm-${(i % 6) + 1}.webp" alt="" draggable="false"><span>${i + 1}</span></button>`;
+    let xp = X(x.pos / total);
+    fan = xp - prev < 6 ? fan + 1 : 0; xp = Math.min(93, xp + fan * 5.5); prev = xp;
+    return `<button class="bbf" data-bm="${x.id}" style="--x:${xp.toFixed(2)}%;--d:${i * 80}ms" aria-label="Marcador ${i + 1}: ${esc(chapLabel(b, x.pos))}"><img src="img/bm-${(i % 6) + 1}.webp" alt="" draggable="false"><span>${i + 1}</span></button><span class="bbgap" style="--x:${xp.toFixed(2)}%"></span>`;
   }).join('');
   return `<div class="bmbook" aria-label="Seu livro com ${bms.length} marcadores">
     <div class="bb2"><div class="bb2-book">${rib}<img class="bb2-img" src="img/bm-book.webp" alt="" draggable="false"><span class="bb2-read" style="width:${Math.max(0, hx - 7.6).toFixed(2)}%"></span></div></div>
