@@ -119,8 +119,8 @@ try { S = JSON.parse(localStorage.getItem(KEY)); } catch { S = null; }
 if (!S || S.v !== 1) S = CLOUD ? blank() : seed();
 S.books.forEach(b => { if (b.src === 'books/dom-casmurro.epub') b.src = 'books/dom-casmurro.json'; if (b.id === 'dom' && !b.coverImg) b.coverImg = 'img/capa-dom.jpg'; if (b.id === 'cor' && b.color === '#262320') b.color = '#7a3b2e'; });
 // preferências novas entram sem apagar o que já foi salvo
-S.set = { theme: 'light', font: 'Literata', size: 19, lh: 1.6, margin: 1, bright: 100, mode: 'paged', anim: 'cinema', live: true, presence: true, statL: 'chap', statR: 'pct', ...S.set };
-if (S.set.animV !== 2) { S.set.anim = 'cinema'; S.set.animV = 2; }
+S.set = { theme: 'light', font: 'Literata', size: 19, lh: 1.6, margin: 1, bright: 100, mode: 'paged', anim: 'slide', live: true, presence: true, statL: 'chap', statR: 'pct', ...S.set };
+if ((S.set.animV || 0) < 3) { S.set.anim = 'slide'; S.set.animV = 3; }
 const fixState = () => { S.bm ||= []; S.seenAtt ||= {}; S.hist ||= {}; S.stats ||= { ms: {}, days: {} }; S.club.started ||= Date.now() - 20 * 864e5; };
 fixState();
 let cloud = null;
