@@ -1080,6 +1080,14 @@ body[data-sync=pendente] #prof::after,body[data-sync=offline] #prof::after{conte
 @media (prefers-reduced-motion:reduce){#rgrid{transition:opacity .15s;transform:none}}
 /* ---------- temas da época ---------- */
 #fx{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:19;transition:opacity .4s}
+/* garrafa do Ano Novo: área de toque invisível e a setinha "clique aqui" */
+.fx-hit{position:fixed;z-index:20;background:none;border:0;padding:0;border-radius:40px;cursor:pointer;-webkit-tap-highlight-color:transparent;transform-origin:50% 50%}
+.fx-hit:focus-visible{outline:3px solid #E6BC4E;outline-offset:2px}
+.fx-tip{position:fixed;z-index:20;display:flex;align-items:center;gap:6px;white-space:nowrap;background:#FFF8E6;color:#7A5A12;border:1.5px solid #E6BC4E;border-radius:999px;padding:7px 14px 7px 10px;font:700 14px/1.1 var(--sans,system-ui);box-shadow:0 6px 18px rgba(122,90,18,.22);cursor:pointer;transition:opacity .25s;-webkit-tap-highlight-color:transparent}
+.fx-tip .ar{width:18px;height:12px;flex:none;background:no-repeat center/contain url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 12'%3E%3Cpath d='M17 6H2M6.5 1.5 2 6l4.5 4.5' fill='none' stroke='%23A97C17' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");animation:fxPoint .8s ease-in-out infinite}
+@keyframes fxPoint{50%{transform:translateX(-5px)}}
+.fx-tip.bump{animation:fxBump .35s ease}
+@keyframes fxBump{40%{transform:scale(1.14)}}
 .logo-w{position:relative;display:inline-flex}
 .logo-w .orn{position:absolute;right:-24px;top:-8px;font-size:17px;line-height:1;transform:rotate(14deg);filter:drop-shadow(0 1px 1px rgb(0 0 0/.15));animation:orn 3.2s ease-in-out infinite;pointer-events:none}
 @keyframes orn{0%,100%{transform:rotate(14deg) translateY(0)}50%{transform:rotate(4deg) translateY(-2px)}}

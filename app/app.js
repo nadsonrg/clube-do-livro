@@ -2905,11 +2905,11 @@ function seasonFx(force) {
   if (FX.s?.id !== s.id || force) FX.parts = [];
   if (s.sleigh) SANTA.load();
   if (s.bottle) BOTTLE.load();
-  if (FX.s?.id !== s.id || force) FX.bot = null;
+  if (FX.s?.id !== s.id || force) killBottle();
   FX.s = s; FX.until = force ? performance.now() + 9000 : Infinity; FX.t0 ||= performance.now(); if (force) FX.t0 = performance.now(); FX.sleigh ??= performance.now() + 3500;
   if (!FX.raf) FX.raf = requestAnimationFrame(fxTick);
 }
-function stopFx() { cancelAnimationFrame(FX.raf); FX.raf = 0; FX.parts = []; FX.cv?.remove(); FX.cv = null; }
+function stopFx() { cancelAnimationFrame(FX.raf); FX.raf = 0; FX.parts = []; FX.cv?.remove(); FX.cv = null; killBottle(); }
 const rnd = (a, b) => a + Math.random() * (b - a);
 function fxSpawn(s, W, H, first) {
   const em = s.emojis || [s.emoji], dark = matchMedia('(prefers-color-scheme: dark)').matches && document.documentElement.dataset.theme !== 'light' || document.documentElement.dataset.theme === 'dark';
@@ -3022,19 +3022,22 @@ function drawBottle(x, W, H, now, t, ending) {
     const nav = document.querySelector('nav.tabs')?.getBoundingClientRect(), side = nav && nav.height > H * .6 && nav.left < 5;
     const bh = Math.min(H * (W < 500 ? .27 : .32), 270), bw = bh * BOTTLE.img.width / BOTTLE.img.height;
     const px = (side ? nav.right : 0) + bw * .55, py = H - (nav && !side ? H - nav.top : 0) + bh * .06;
-    if (!b) b = FX.bot = { st: 'in', t0: now, next: 0, cork: 1, rec: 0 };
+    if (!b) b = FX.bot = bottleNew(now);
     Object.assign(b, { m: now, bw, bh, px, py });
   }
   const { bw, bh } = b, e = now - b.t0, ang0 = .38;
-  if (b.st === 'in') { if (e > 900) { b.st = 'idle'; b.t0 = now; b.next = now + (FX.until !== Infinity ? 900 : 2600); } }
-  else if (b.st === 'idle' && now > b.next && !ending) { b.st = 'shake'; b.t0 = now; }
-  else if (b.st === 'shake' && e > 1000) { b.st = 'pop'; b.t0 = now; b.cork = 0; b.rec = .16; popBottle(b, ang0); }
+  // só estoura com a pessoa: 1º toque treme, 2º treme mais forte, 3º a rolha voa
+  if (b.st === 'in') { if (e > 900) { b.st = 'idle'; b.t0 = now; } }
+  else if (b.st === 'idle' && b.taps && e > 9000) { b.taps = 0; b.lift = 0; } // largou no meio: a rolha assenta de novo
+  else if (b.st === 'nudge' && e > b.dur) { b.st = 'idle'; b.t0 = now; }
+  else if (b.st === 'shake' && e > b.dur) { b.st = 'pop'; b.t0 = now; b.cork = 0; b.rec = .16; b.taps = 0; b.lift = 0; b.liftV = 0; popBottle(b, ang0); }
   else if (b.st === 'pop' && e > 1700) { b.st = 'empty'; b.t0 = now; }
   else if (b.st === 'empty' && e > 3200) { b.st = 'corkin'; b.t0 = now; }
-  else if (b.st === 'corkin' && e > 700) { b.st = 'idle'; b.t0 = now; b.cork = 1; b.next = now + rnd(9000, 15000); }
-  // posição: entra deslizando do canto; treme antes de estourar; dá um coice no estouro
+  else if (b.st === 'corkin' && e > 700) { b.st = 'idle'; b.t0 = now; b.cork = 1; }
+  // posição: entra deslizando do canto; treme a cada toque; dá um coice no estouro
   const ein = b.st === 'in' ? 1 - Math.pow(1 - Math.min(1, e / 900), 3) : 1;
-  const shake = b.st === 'shake' ? Math.sin(e * .09) * (.03 + e / 1000 * .05) : 0;
+  const shake = b.st === 'nudge' || b.st === 'shake' ? Math.sin(e * .09) * b.amp * (1 - e / b.dur * .6) : 0;
+  b.liftV += (b.lift - b.liftV) * .15;
   b.rec *= .9; const ang = ang0 + shake - b.rec + Math.sin(t * 1.3) * .012;
   const px = b.px - (1 - ein) * bw * 2.2, py = b.py + (1 - ein) * bh * .9;
   b.ang = ang; b.mx = px + Math.sin(ang) * bh * .995; b.my = py - Math.cos(ang) * bh * .995; // boca do gargalo
@@ -3047,7 +3050,7 @@ function drawBottle(x, W, H, now, t, ending) {
   x.save(); x.globalAlpha = 1; x.translate(px, py); x.rotate(ang);
   x.shadowColor = 'rgba(80,60,20,.25)'; x.shadowBlur = 14; x.drawImage(BOTTLE.img, -bw / 2, -bh, bw, bh); x.shadowBlur = 0;
   // rolha: cogumelo de cortiça com a gaiola de arame; sobe um pouquinho enquanto treme
-  const lift = b.st === 'shake' ? Math.min(1, e / 1000) * bh * .035 : 0, cin = b.st === 'corkin' ? Math.min(1, e / 700) : 1;
+  const lift = b.liftV * bh * .05, cin = b.st === 'corkin' ? Math.min(1, e / 700) : 1;
   if (b.cork || b.st === 'corkin') { x.globalAlpha = cin; drawCork(x, 0, -bh * .985 - lift - (1 - cin) * bh * .08, bw * .3); }
   x.restore();
   // a rolha que voou
@@ -3056,7 +3059,37 @@ function drawBottle(x, W, H, now, t, ending) {
     x.save(); x.globalAlpha = 1; x.translate(f.x, f.y); x.rotate(f.r); drawCork(x, 0, 0, bw * .3); x.restore();
     if (f.y > H + 60 || f.x > W + 60 || f.y < -400) b.fly = null;
   }
+  bottleUi(b, px, py, ang, now);
 }
+const TIPS = ['Clique aqui', 'Clique mais forte!', 'Mais uma vez!'];
+function bottleNew(now) {
+  const b = { st: 'in', t0: now, cork: 1, rec: 0, taps: 0, lift: 0, liftV: 0, amp: 0, dur: 1, txt: '' };
+  const hit = b.hit = document.createElement('button'); hit.className = 'fx-hit'; hit.setAttribute('aria-label', 'Estourar a champanhe');
+  const tip = b.tip = document.createElement('button'); tip.className = 'fx-tip'; tip.tabIndex = -1; tip.setAttribute('aria-live', 'polite');
+  hit.onclick = tip.onclick = () => tapBottle(b);
+  document.body.append(hit, tip); return b;
+}
+function tapBottle(b) {
+  if (b !== FX.bot || !['idle', 'nudge'].includes(b.st)) return;
+  const now = performance.now(); b.taps++; b.t0 = now;
+  if (b.taps < 3) { b.st = 'nudge'; b.amp = b.taps === 1 ? .05 : .09; b.dur = b.taps === 1 ? 550 : 700; b.lift = b.taps * .4; for (let i = 0; i < b.taps * 4; i++) foam(b, .15); }
+  else { b.st = 'shake'; b.amp = .11; b.dur = 420; b.lift = 1; }
+  navigator.vibrate?.(b.taps * 25);
+  b.tip.classList.remove('bump'); void b.tip.offsetWidth; b.tip.classList.add('bump');
+}
+function bottleUi(b, px, py, ang, now) {
+  const { bw, bh } = b, show = b.st !== 'in';
+  // área de toque em cima da garrafa (girada junto)
+  const cx = px + Math.sin(ang) * bh * .5, cy = py - Math.cos(ang) * bh * .5;
+  Object.assign(b.hit.style, { width: bw * 1.3 + 'px', height: bh + 'px', left: cx - bw * .65 + 'px', top: cy - bh / 2 + 'px', transform: `rotate(${ang}rad)`, display: show ? '' : 'none' });
+  // a setinha com o texto da vez, ao lado do gargalo
+  const y = new Date().getFullYear();
+  const txt = b.st === 'pop' || b.st === 'empty' ? `Feliz ${y}! 🥂` : b.st === 'shake' ? 'Lá vai!' : b.st === 'corkin' ? '' : TIPS[Math.min(2, b.taps)];
+  if (txt !== b.txt) { b.txt = txt; b.tip.innerHTML = txt ? (txt.startsWith('Feliz') || txt === 'Lá vai!' ? '' : '<span class="ar" aria-hidden="true"></span>') + esc(txt) : ''; }
+  b.tip.style.opacity = show && txt ? 1 : 0; b.tip.style.pointerEvents = show && txt ? '' : 'none';
+  b.tip.style.left = Math.min(innerWidth - b.tip.offsetWidth - 8, b.mx + 12) + 'px'; b.tip.style.top = b.my + bh * .1 + 'px';
+}
+function killBottle() { FX.bot?.hit?.remove(); FX.bot?.tip?.remove(); FX.bot = null; }
 function drawCork(x, cx, by, w) {
   // by = base da rolha (onde encosta no gargalo); desenha para cima
   const h = w * 1.25;
