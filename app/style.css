@@ -1016,3 +1016,4 @@ body[data-sync=pendente] #prof::after,body[data-sync=offline] #prof::after{conte
 .spoilc .btn{display:inline-flex;align-items:center;gap:6px}
 .spoilc svg{width:16px;height:16px}
 .rep{padding-bottom:30px}
+.accbox{white-space:pre-wrap;word-break:break-word;background:var(--bg);border:1.5px dashed var(--line);border-radius:14px;padding:12px 14px;font:15px/1.5 var(--ui);margin:10px 0 12px;user-select:all}

@@ -492,9 +492,20 @@ function showProfile() {
     <div class="mystats">${[['Marcações', mine.length], ['Comentários', mine.filter(x => x.text).length], ['Marcadores', S.bm.filter(x => x.bookId === b.id).length], ['Tempo lendo', fmtTime(Object.values(S.stats.ms[b.id] || {}).reduce((a, v) => a + v, 0) / 60000 || 0)]].map(([k, v]) => `<div><b>${v}</b><span>${k}</span></div>`).join('')}</div>
     <button class="btn slate wide" id="card">${ic('spark')} Ver meu card de leitura</button>
     <div class="optl">Preferências</div>${prefToggles()}
+    ${CLOUD ? `<button class="btn ghost wide" id="pwd" style="margin-bottom:10px">${ic('pen')} Trocar senha</button>` : ''}
     <button class="btn ghost wide" id="logout">${ic('out')} Sair</button>
     ${CLOUD ? (S.admin ? '' : '<button class="link" id="leave" style="display:block;margin:16px auto 0;color:#c0392b">Sair do clube e apagar meus dados</button>') : '<button class="link" id="reset" style="display:block;margin:16px auto 0">Recomeçar o protótipo do zero</button>'}`);
   bindPrefs(s);
+  $('#pwd', s) && ($('#pwd', s).onclick = () => {
+    const t = sheet(`<h3>Trocar senha</h3><form id="pwf"><input class="f" type="password" id="pw1" minlength="8" maxlength="72" placeholder="Senha nova (mínimo 8)" autocomplete="new-password" required>
+      <input class="f" type="password" id="pw2" maxlength="72" placeholder="Repita a senha nova" autocomplete="new-password" style="margin-top:8px" required><button class="btn wide" id="pws" style="margin-top:12px">Salvar senha nova</button></form>`);
+    $('#pwf', t).onsubmit = e => {
+      e.preventDefault(); const a = $('#pw1', t).value;
+      if (a.length < 8) return toast('Use pelo menos 8 caracteres.');
+      if (a !== $('#pw2', t).value) return toast('As duas senhas estão diferentes.');
+      busy($('#pws', t), async () => { const { error } = await cloud.auth.newPassword(a); if (error) { toast(cloud.auth.msg(error)); return; } closeSheet(); toast('Senha nova salva.'); });
+    };
+  });
   const setImg = v => { me().img = v; save(); toast('Foto atualizada.'); closeSheet(true); render(); showProfile(); };
   $('#ph', s).onchange = async e => { const f = e.target.files[0]; if (!f) return; try { setImg(await photoFrom(f)); } catch { toast('Não consegui abrir essa imagem.'); } };
   $('.picks', s).onclick = e => { const b = e.target.closest('[data-pick]'); if (b) setImg(b.dataset.pick); };
@@ -1078,6 +1089,12 @@ function viewAdmin() {
       <input class="f" id="mp" style="margin-top:10px" value="${esc(S.club.meet.place)}" placeholder="Local"><button class="btn sm" id="ms" style="margin-top:10px">Salvar encontro</button></div>
     <div class="sec"><h2>Aviso para o grupo</h2></div>
     <div class="card"><textarea class="f" id="nt" placeholder="Ex.: Quem já passou do capítulo 60, cuidado com spoilers!" maxlength="280"></textarea><button class="btn sm" id="nts" style="margin-top:10px">Publicar aviso</button></div>
+    ${CLOUD ? `<div class="sec"><h2>Cadastrar membro</h2></div>
+    <div class="card"><p class="small muted" style="margin:0 0 10px">Você cria a conta e manda o e-mail e a senha para a pessoa. Ela entra direto, sem código de convite e sem esperar e-mail de confirmação.</p>
+      <form id="cmf" autocomplete="off"><input class="f" id="cmn" maxlength="40" placeholder="Nome" required>
+      <input class="f" id="cme" type="email" maxlength="254" placeholder="E-mail da pessoa" style="margin-top:8px" required autocomplete="off">
+      <div class="row" style="margin-top:8px;flex-wrap:nowrap"><input class="f" id="cmp" maxlength="72" placeholder="Senha (mínimo 8)" autocomplete="new-password" required><button type="button" class="btn sm ghost" id="cmg">Gerar</button></div>
+      <button class="btn wide" id="cms" style="margin-top:10px">${ic('plus')} Cadastrar</button></form></div>` : ''}
     <div class="sec"><h2>Convite</h2></div>
     ${CLOUD ? '<div class="card" id="invs"><p class="small muted">Carregando convites…</p></div>' : `<div class="card"><div class="code" id="cd">${esc(S.club.code)}</div><p class="small muted">Mande o código ou o link. Só entra quem tem o convite.</p>
       <div class="row"><button class="btn sm slate" id="cp">${ic('copy')} Copiar convite</button><button class="btn sm ghost" id="ng">Gerar novo código</button></div></div>`}
@@ -2560,8 +2577,28 @@ function refreshUI() {
 }
 
 // administração no modo nuvem: convites e membros
+// trava o botão enquanto a tarefa roda
+async function busy(btn, job) { if (btn.disabled) return; btn.disabled = true; try { await job(); } catch (e) { console.warn(e); toast('Não deu certo agora. Tente de novo.'); } finally { if (btn.isConnected) btn.disabled = false; } }
 function adminCloud() {
   const base = location.origin + location.pathname;
+  const newPw = () => { const w = ['capitu', 'bentinho', 'iracema', 'alienista', 'cortico', 'machado', 'leitura', 'estante'], a = crypto.getRandomValues(new Uint32Array(5)); return w[a[0] % w.length] + [1, 2, 3, 4].map(i => a[i] % 10).join(''); };
+  $('#cmg').onclick = () => { $('#cmp').value = newPw(); };
+  $('#cmf').onsubmit = e => {
+    e.preventDefault();
+    const name = $('#cmn').value.trim(), email = $('#cme').value.trim().toLowerCase(), pw = $('#cmp').value;
+    if (pw.length < 8) return toast('A senha precisa ter pelo menos 8 caracteres. Toque em Gerar para criar uma.');
+    busy($('#cms'), async () => {
+      try { await cloud.admin.createMember(email, name, pw); }
+      catch (x) { const m = { email: 'Confira o e-mail: parece incompleto.', nome: 'Escreva o nome da pessoa.', senha: 'A senha precisa ter de 8 a 72 caracteres.', ja_existe: 'Esse e-mail já tem conta. A pessoa pode entrar ou usar "Esqueci a senha".', nao_admin: 'Só administradores cadastram membros.', sem_login: 'Sua sessão expirou. Saia e entre de novo.' }[x.message]; toast(m || 'Não deu certo agora. Confira a internet e tente de novo.'); return; }
+      $('#cmf').reset();
+      const msg = `Olá, ${name}! Sua conta no Clube do Livro está pronta 📚\n\nEntre por aqui: ${base}\nE-mail: ${email}\nSenha: ${pw}\n\nDepois de entrar, você pode trocar a senha no seu perfil (toque na sua foto).`;
+      const s = sheet(`<h3>Conta criada</h3><p class="small muted">${esc(name)} já pode entrar. Mande os dados de acesso:</p><pre class="accbox">${esc(msg)}</pre>
+        <div class="sh-row three" style="grid-template-columns:1fr 1fr"><button class="btn" id="acp">${ic('copy')} Copiar</button><button class="btn ghost" id="awa">${WA} WhatsApp</button></div>
+        <p class="tiny muted" style="margin-top:10px">A senha não fica guardada no app. Se perder, a pessoa usa "Esqueci a senha" ou você cria outra conta.</p>`);
+      $('#acp', s).onclick = async () => { try { await navigator.clipboard.writeText(msg); toast('Copiado. É só colar na conversa.'); } catch { toast('Não deu para copiar. Selecione o texto e copie.'); } };
+      $('#awa', s).onclick = () => open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank', 'noopener');
+    });
+  };
   const fill = async () => {
     const el = $('#invs'); if (!el) return;
     try {

@@ -354,6 +354,12 @@ window.CDLCloud = function (cfg, A) {
     setInvite: async (code, active) => { const { error } = await sb.from('invites').update({ active }).eq('code', code); if (error) throw error; },
     setRole: async (id, role) => { const { error } = await sb.from('profiles').update({ role }).eq('id', id); if (error) throw error; },
     removeMember: async id => { const { error } = await sb.from('profiles').delete().eq('id', id); if (error) throw error; },
+    // conta criada pelo admin, já confirmada (função no servidor, que guarda a chave secreta)
+    createMember: async (email, name, password) => {
+      const { data, error } = await sb.functions.invoke('criar-membro', { body: { email, name, password } });
+      if (error) { let code = ''; try { code = (await error.context?.json())?.error || ''; } catch { } throw new Error(code || 'falhou'); }
+      return data;
+    },
     removeMark: async id => { const { error } = await sb.from('marks').delete().eq('id', id); if (error) throw error; },
   };
 
