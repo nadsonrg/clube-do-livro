@@ -2823,11 +2823,12 @@ function easter(y) {
   return new Date(y, mo - 1, da);
 }
 const addD = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const nyYear = (d = new Date()) => d.getFullYear() + (d.getMonth() === 11 ? 1 : 0);
 const md = (y, s) => { const [m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 // cada tema: cor de destaque, enfeite ao lado da logo, saudação, efeito animado e quando entra sozinho
 const SEASONS = {
   natal:     { name: 'Natal', emoji: '🎄', hello: 'Boas festas, clube! Que tenha livro embaixo da árvore.', acc: '#B3262E', acc2: '#E25B5B', fx: 'snow', sleigh: true, when: y => [md(y, '12-01'), md(y, '12-31')] },
-  anonovo:   { name: 'Ano Novo', emoji: '🥂', get hello() { return `Feliz ${new Date().getFullYear()}, clube! Que venham muitas leituras.`; }, acc: '#A97C17', acc2: '#E6BC4E', fx: 'fireworks', gold: true, bottle: true, light: true, when: y => [md(y, '01-01'), md(y, '01-04')] },
+  anonovo:   { name: 'Ano Novo', emoji: '🥂', get hello() { return `Feliz ${nyYear()}, clube! Que venham muitas leituras.`; }, acc: '#A97C17', acc2: '#E6BC4E', fx: 'fireworks', gold: true, bottle: true, light: true, when: y => [md(y, '01-01'), md(y, '01-04')] },
   carnaval:  { name: 'Carnaval', emoji: '🎭', hello: 'Bom carnaval! Um capítulo entre um bloco e outro.', acc: '#7A3EA1', acc2: '#B783DA', fx: 'confetti', when: y => { const e = easter(y); return [addD(e, -51), addD(e, -46)]; } },
   pascoa:    { name: 'Páscoa', emoji: '🐣', hello: 'Feliz Páscoa! Chocolate e um bom livro.', acc: '#8A62B8', acc2: '#C2A3E6', fx: 'rise', emojis: ['🥚', '🐣', '🌷', '🐰'], when: y => { const e = easter(y); return [addD(e, -6), addD(e, 1)]; } },
   livro:     { name: 'Dia Mundial do Livro', emoji: '📚', hello: '23 de abril, Dia Mundial do Livro. Hoje a leitura é festa!', acc: '#3F6B4C', acc2: '#7FB08C', fx: 'fall', emojis: ['📖', '📚', '🔖'], when: y => [md(y, '04-20'), md(y, '04-23')] },
@@ -2870,6 +2871,7 @@ function applyLook() {
   const lk = s?.light && s.id + new Date().getFullYear();
   if (lk && S.set.lookSeason !== lk) { S.set.lookSeason = lk; S.set.ui = 'light'; save(); return applyLook(); }
   const key = ui + '|' + (s ? s.id + s.acc + s.emoji : '');
+  queueMicrotask(() => giftCorner());
   if (key === lookKey) return s; lookKey = key;
   if (s) {
     root.dataset.season = s.custom ? 'custom' : s.id;
@@ -2906,7 +2908,7 @@ function seasonFx(force) {
   if (s.sleigh) SANTA.load();
   if (s.bottle) BOTTLE.load();
   if (FX.s?.id !== s.id || force) killBottle();
-  FX.s = s; FX.until = force ? performance.now() + 9000 : Infinity; FX.t0 ||= performance.now(); if (force) FX.t0 = performance.now(); FX.sleigh ??= performance.now() + 3500;
+  FX.s = s; FX.until = force ? performance.now() + (s.bottle ? 30000 : 9000) : Infinity; FX.t0 ||= performance.now(); if (force) FX.t0 = performance.now(); FX.sleigh ??= performance.now() + 3500;
   if (!FX.raf) FX.raf = requestAnimationFrame(fxTick);
 }
 function stopFx() { cancelAnimationFrame(FX.raf); FX.raf = 0; FX.parts = []; FX.cv?.remove(); FX.cv = null; killBottle(); }
@@ -2957,16 +2959,28 @@ function fxTick(now) {
   FX.parts = FX.parts.filter(p => {
     if (p.sl) {
       // segue o caminho balançando, inclinado para onde vai; a magia sai de trás dele
-      p.u += p.du; if (p.u >= 1) return false;
-      const [cx, cy0] = slAt(p.R, p.u), [nx, ny] = slAt(p.R, Math.min(1, p.u + .01)), cy = cy0 + Math.sin(t * 2.2 + p.ph) * 6;
+      // tocou nele: para no ar e fala; quando volta a andar, se despede
+      const stopped = now < (p.stop || 0);
+      if (!stopped && p.stop) { p.stop = 0; santaSay(p, 'Ho, ho, ho! Feliz Natal!', 3000, now); }
+      if (!stopped) p.u += p.du; if (p.u >= 1) { santaUiKill(p); return false; }
+      if (!p.said && p.u > .22 && !p.taps) { p.said = 1; santaSay(p, 'Ho, ho, ho! Feliz Natal!', 2800, now); }
+      const [cx, cy0] = slAt(p.R, p.u), [nx, ny] = slAt(p.R, Math.min(1, p.u + .01)), cy = cy0 + Math.sin(t * (stopped ? 3.4 : 2.2) + p.ph) * (stopped ? 9 : 6);
       const flip = nx < cx, dx = Math.abs(nx - cx) || .001, dy = ny - cy0;
       const ang = Math.max(-.6, Math.min(.6, Math.atan2(dy, dx))) + Math.sin(t * 2.2 + p.ph + 1) * .03;
       // ponto de trás do trenó (local) levado para a tela
       const lx = -p.w * .44, ly = p.h * .12, rx = lx * Math.cos(ang) - ly * Math.sin(ang), ry = lx * Math.sin(ang) + ly * Math.cos(ang);
       const bx = cx + (flip ? -rx : rx), by = cy + ry, back = flip ? 1 : -1;
-      for (let k = 0; k < 3; k++) add.push({ mg: 1, x: bx + rnd(-6, 6), y: by + rnd(-p.h * .22, p.h * .2), vx: back * rnd(.3, 1.4), vy: rnd(-.25, .45) - dy * .15, life: 1, r: rnd(1.8, 4.6), rot: rnd(0, 3), c: ['#FFE08A', '#FFF6D0', '#FFD45E', '#CFE8FF', '#FFFFFF'][Math.floor(Math.random() * 5)] });
+      for (let k = 0; k < (stopped ? 1 : 3); k++) add.push({ mg: 1, x: bx + rnd(-6, 6), y: by + rnd(-p.h * .22, p.h * .2), vx: back * rnd(.3, 1.4), vy: rnd(-.25, .45) - dy * .15, life: 1, r: rnd(1.8, 4.6), rot: rnd(0, 3), c: ['#FFE08A', '#FFF6D0', '#FFD45E', '#CFE8FF', '#FFFFFF'][Math.floor(Math.random() * 5)] });
       x.save(); x.globalAlpha = 1; x.translate(cx, cy); if (flip) x.scale(-1, 1); x.rotate(ang);
       x.shadowColor = 'rgba(255,220,140,.45)'; x.shadowBlur = 18; x.drawImage(SANTA.img, -p.w / 2, -p.h / 2, p.w, p.h); x.restore();
+      santaUi(p, cx, cy, ang, now);
+      return true;
+    }
+    if (p.gf) {
+      // presente que o Papai Noel deixou cair
+      p.k = Math.min(1, p.k + .014); const k = p.k, e = k * k * (3 - 2 * k), gx = p.x0 + (p.tx - p.x0) * e, gy = p.y0 + (p.ty - p.y0) * e - Math.sin(Math.PI * k) * 90;
+      x.globalAlpha = 1; x.save(); x.translate(gx, gy); x.rotate((1 - k) * 5); x.font = `${30 + 6 * k}px system-ui`; x.fillText('🎁', 0, 0); x.restore();
+      if (k >= 1) { S.set.gift = new Date().getFullYear(); save(); giftCorner(true); return false; }
       return true;
     }
     if (p.mg) {
@@ -3006,9 +3020,10 @@ function fxTick(now) {
     return false;
   });
   if (add.length) FX.parts.push(...add);
-  if (s.bottle && BOTTLE.ok) drawBottle(x, W, H, now, t, ending);
+  if (s.bottle && BOTTLE.ok && !(ending && !FX.bot)) drawBottle(x, W, H, now, t, ending);
+  if (ending && FX.bot) FX.until = now - 1; // o resto só se apaga depois que a garrafa saiu
   x.globalAlpha = 1;
-  if (ending && !FX.parts.length) return stopFx();
+  if (ending && !FX.parts.length && !FX.bot) return stopFx();
   if (ending) cv.style.opacity = Math.max(0, 1 - (now - FX.until) / 2500);
   if (now - FX.until > 2600) return stopFx();
   FX.raf = requestAnimationFrame(fxTick);
@@ -3030,16 +3045,24 @@ function drawBottle(x, W, H, now, t, ending) {
   if (b.st === 'in') { if (e > 900) { b.st = 'idle'; b.t0 = now; } }
   else if (b.st === 'idle' && b.taps && e > 9000) { b.taps = 0; b.lift = 0; } // largou no meio: a rolha assenta de novo
   else if (b.st === 'nudge' && e > b.dur) { b.st = 'idle'; b.t0 = now; }
-  else if (b.st === 'shake' && e > b.dur) { b.st = 'pop'; b.t0 = now; b.cork = 0; b.rec = .16; b.taps = 0; b.lift = 0; b.liftV = 0; popBottle(b, ang0); }
+  else if (b.st === 'shake' && e > b.dur) { b.st = 'pop'; b.t0 = now; b.cork = 0; b.rec = .16; b.taps = 0; b.lift = 0; b.liftV = 0; popBottle(b, ang0); if (FX.until !== Infinity) FX.until = Math.min(FX.until, now + 5500); }
   else if (b.st === 'pop' && e > 1700) { b.st = 'empty'; b.t0 = now; }
   else if (b.st === 'empty' && e > 3200) { b.st = 'corkin'; b.t0 = now; }
   else if (b.st === 'corkin' && e > 700) { b.st = 'idle'; b.t0 = now; b.cork = 1; }
+  if (ending && b.st !== 'out' && !(b.st === 'pop' && e < 1500) && b.st !== 'shake') { b.st = 'out'; b.t0 = now; }
+  if (b.st === 'out' && e > 1500) { killBottle(); return; }
   // posição: entra deslizando do canto; treme a cada toque; dá um coice no estouro
   const ein = b.st === 'in' ? 1 - Math.pow(1 - Math.min(1, e / 900), 3) : 1;
   const shake = b.st === 'nudge' || b.st === 'shake' ? Math.sin(e * .09) * b.amp * (1 - e / b.dur * .6) : 0;
   b.liftV += (b.lift - b.liftV) * .15;
-  b.rec *= .9; const ang = ang0 + shake - b.rec + Math.sin(t * 1.3) * .012;
-  const px = b.px - (1 - ein) * bw * 2.2, py = b.py + (1 - ein) * bh * .9;
+  // saída: vai embora pulando e girando para fora da tela (não some aos poucos)
+  const out = b.st === 'out' ? Math.min(1, e / 1500) : 0, oe = out * out;
+  b.rec *= .9; const ang = ang0 + shake - b.rec + Math.sin(t * 1.3) * .012 - oe * Math.PI * 4;
+  let px = b.px - (1 - ein) * bw * 2.2, py = b.py + (1 - ein) * bh * .9;
+  if (out) { // gira em volta do meio da garrafa, quicando enquanto vai para a esquerda
+    const cx = b.px + Math.sin(ang0) * bh / 2 - oe * (b.px + bh * 1.3), cy = b.py - Math.cos(ang0) * bh / 2 - Math.abs(Math.sin(out * Math.PI * 3)) * bh * .25 * (1 - out * .5);
+    px = cx - Math.sin(ang) * bh / 2; py = cy + Math.cos(ang) * bh / 2;
+  }
   b.ang = ang; b.mx = px + Math.sin(ang) * bh * .995; b.my = py - Math.cos(ang) * bh * .995; // boca do gargalo
   // a espuma continua saindo um pouco depois do estouro
   if (b.st === 'pop' && e < 1500) {
@@ -3061,6 +3084,51 @@ function drawBottle(x, W, H, now, t, ending) {
   }
   bottleUi(b, px, py, ang, now);
 }
+// o Papai Noel conversa: cada toque (na mesma visita ao app) puxa uma fala nova
+const SANTA_LINES = ['Deixa eu entregar os presentes!', 'Rapaz, você é teimoso, viu?', 'Bora, me deixa ir!', 'As renas estão ficando com frio…', 'Tá bom, tá bom: um presente pra você! 🎁', 'Ho, ho, ho! Agora eu vou mesmo!'];
+function santaUi(p, cx, cy, ang, now) {
+  if (!p.hit) {
+    const h = p.hit = document.createElement('button'); h.className = 'fx-shit'; h.setAttribute('aria-label', 'Parar o Papai Noel');
+    h.onclick = () => santaTap(p); p.bub = document.createElement('div'); p.bub.className = 'fx-bub'; p.bub.setAttribute('aria-live', 'polite');
+    document.body.append(h, p.bub);
+  }
+  Object.assign(p.hit.style, { width: p.w * .9 + 'px', height: p.h * .85 + 'px', left: cx - p.w * .45 + 'px', top: cy - p.h * .425 + 'px', transform: `rotate(${ang}rad)` });
+  const on = now < (p.sayUntil || 0), b = p.bub;
+  b.classList.toggle('on', on); if (!on) return;
+  // balão em cima do Papai Noel (ou embaixo, se não couber), sem sair da tela
+  const bw = b.offsetWidth, bh = b.offsetHeight, left = Math.max(8, Math.min(innerWidth - bw - 8, cx - bw / 2)), above = cy - p.h * .5 - bh - 10 > 50;
+  b.style.left = left + 'px'; b.style.top = (above ? cy - p.h * .5 - bh - 6 : cy + p.h * .5 + 8) + 'px';
+  b.style.setProperty('--tx', Math.max(14, Math.min(bw - 14, cx - left)) + 'px'); b.classList.toggle('below', !above);
+}
+function santaSay(p, txt, ms, now) { if (!p.bub) return; p.bub.textContent = txt; p.sayUntil = now + ms; }
+function santaTap(p) {
+  const now = performance.now(); if (now - (p.lastTap || 0) < 350) return; p.lastTap = now;
+  if (now - (FX.santaT || 0) > 60000) FX.santaN = 0; FX.santaT = now; // a teimosia vale por um tempo, mesmo em outra passagem
+  const n = FX.santaN = (FX.santaN || 0) + 1; let line = SANTA_LINES[Math.min(n, SANTA_LINES.length) - 1];
+  if (line.includes('🎁') && S.set.gift === new Date().getFullYear()) line = 'Você já ganhou o seu presente, guloso! 🎁';
+  p.taps = (p.taps || 0) + 1; p.stop = now + 2600; santaSay(p, line, 2600, now);
+  if (line.includes('🎁') && S.set.gift !== new Date().getFullYear()) { const [gx, gy] = [parseFloat(p.hit.style.left) + p.w * .45, parseFloat(p.hit.style.top) + p.h * .6], [tx, ty] = giftSpot(); FX.parts.push({ gf: 1, x0: gx, y0: gy, tx, ty, k: 0 }); }
+  navigator.vibrate?.(20);
+}
+// presente guardado no cantinho de baixo, à direita (fica durante o Natal)
+function giftSpot() {
+  const nav = document.querySelector('nav.tabs')?.getBoundingClientRect(), bottomBar = nav && nav.top > innerHeight * .6;
+  return [innerWidth - 34, (bottomBar ? nav.top : innerHeight) - 34];
+}
+function giftCorner(land) {
+  const s = S.set.season === false ? null : seasonNow(), want = s?.sleigh && S.set.gift === new Date().getFullYear() && S.me && !R.open;
+  let g = document.getElementById('giftc');
+  if (!want) { g?.remove(); return; }
+  if (!g) {
+    g = document.createElement('button'); g.id = 'giftc'; g.type = 'button'; g.setAttribute('aria-label', 'Presente do Papai Noel'); g.textContent = '🎁';
+    g.onclick = () => { g.classList.remove('hop'); void g.offsetWidth; g.classList.add('hop'); toast('🎅 Presente do Papai Noel. Feliz Natal!'); };
+    document.body.append(g);
+  }
+  const [x, y] = giftSpot(); g.style.left = x - 22 + 'px'; g.style.top = y - 22 + 'px';
+  if (land) { g.classList.remove('land'); void g.offsetWidth; g.classList.add('land'); }
+}
+addEventListener('resize', () => giftCorner());
+function santaUiKill(p) { p.hit?.remove(); p.bub?.remove(); }
 const TIPS = ['Clique aqui', 'Clique mais forte!', 'Mais uma vez!'];
 function bottleNew(now) {
   const b = { st: 'in', t0: now, cork: 1, rec: 0, taps: 0, lift: 0, liftV: 0, amp: 0, dur: 1, txt: '' };
@@ -3078,18 +3146,18 @@ function tapBottle(b) {
   b.tip.classList.remove('bump'); void b.tip.offsetWidth; b.tip.classList.add('bump');
 }
 function bottleUi(b, px, py, ang, now) {
-  const { bw, bh } = b, show = b.st !== 'in';
+  const { bw, bh } = b, show = b.st !== 'in' && b.st !== 'out';
   // área de toque em cima da garrafa (girada junto)
   const cx = px + Math.sin(ang) * bh * .5, cy = py - Math.cos(ang) * bh * .5;
   Object.assign(b.hit.style, { width: bw * 1.3 + 'px', height: bh + 'px', left: cx - bw * .65 + 'px', top: cy - bh / 2 + 'px', transform: `rotate(${ang}rad)`, display: show ? '' : 'none' });
   // a setinha com o texto da vez, ao lado do gargalo
-  const y = new Date().getFullYear();
-  const txt = b.st === 'pop' || b.st === 'empty' ? `Feliz ${y}! 🥂` : b.st === 'shake' ? 'Lá vai!' : b.st === 'corkin' ? '' : TIPS[Math.min(2, b.taps)];
+  const y = nyYear();
+  const txt = b.st === 'out' ? '' : b.st === 'pop' || b.st === 'empty' ? `Feliz ${y}! 🥂` : b.st === 'shake' ? 'Lá vai!' : b.st === 'corkin' ? '' : TIPS[Math.min(2, b.taps)];
   if (txt !== b.txt) { b.txt = txt; b.tip.innerHTML = txt ? (txt.startsWith('Feliz') || txt === 'Lá vai!' ? '' : '<span class="ar" aria-hidden="true"></span>') + esc(txt) : ''; }
   b.tip.style.opacity = show && txt ? 1 : 0; b.tip.style.pointerEvents = show && txt ? '' : 'none';
   b.tip.style.left = Math.min(innerWidth - b.tip.offsetWidth - 8, b.mx + 12) + 'px'; b.tip.style.top = b.my + bh * .1 + 'px';
 }
-function killBottle() { FX.bot?.hit?.remove(); FX.bot?.tip?.remove(); FX.bot = null; }
+function killBottle() { FX.bot?.hit?.remove(); FX.bot?.tip?.remove(); FX.bot = null; document.querySelectorAll('.fx-shit,.fx-bub').forEach(e => e.remove()); }
 function drawCork(x, cx, by, w) {
   // by = base da rolha (onde encosta no gargalo); desenha para cima
   const h = w * 1.25;
