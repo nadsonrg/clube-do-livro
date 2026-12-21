@@ -847,3 +847,20 @@ body[data-sync=pendente] #prof::after,body[data-sync=offline] #prof::after{conte
 .bmbook .bb-foot { margin: 0; padding-top: 16px; }
 .bmbook .bb-here { top: -4px; }
 @media (prefers-reduced-motion: reduce) { .bbr { animation: none; } }
+
+/* ---------- Instagram no Início ---------- */
+#insta { margin-top: 8px; }
+.igcard { padding: 12px; }
+.iggrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; border-radius: 12px; overflow: hidden; margin-bottom: 12px; }
+.iggrid a { position: relative; display: block; aspect-ratio: 1; background: #eee4d6; overflow: hidden; }
+.iggrid img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .3s; }
+.iggrid a:hover img { transform: scale(1.04); }
+.igv { position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; display: grid; place-items: center; color: #fff; filter: drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
+.igv svg { width: 16px; height: 16px; fill: #fff; }
+.igc::before, .igc::after { content: ''; position: absolute; width: 11px; height: 11px; border: 2px solid #fff; border-radius: 2px; }
+.igc::before { top: 3px; left: 7px; } .igc::after { top: 7px; left: 3px; background: rgba(0,0,0,.15); }
+.igfoot { display: flex; align-items: center; gap: 12px; text-decoration: none; color: inherit; }
+.igfoot > span:nth-child(2) { flex: 1; display: flex; flex-direction: column; }
+.igdot { width: 40px; height: 40px; border-radius: 50%; flex: none; background: radial-gradient(circle at 30% 110%, #fdf497 0 8%, #fd5949 40%, #d6249f 62%, #285AEB 95%); position: relative; }
+.igdot::after { content: ''; position: absolute; inset: 9px; border: 2.5px solid #fff; border-radius: 7px; }
+.igdot::before { content: ''; position: absolute; inset: 15px; border: 2.5px solid #fff; border-radius: 50%; z-index: 1; }

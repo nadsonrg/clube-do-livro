@@ -5,12 +5,15 @@
 #   SUPABASE_ANON_KEY  a chave "anon public" ou "publishable"
 # Sem elas, o site sai em modo demonstração. A chave secreta (service_role) nunca vai aqui:
 # o build recusa se alguém colar por engano.
+#   BEHOLD_FEED_URL    (opcional) feed JSON do Behold com os posts do Instagram, ex.: https://feeds.behold.so/abc123
 name: Publicar no GitHub Pages
 
 on:
   push:
     branches: [main]
   workflow_dispatch:
+  schedule:
+    - cron: '17 10 * * *' # todo dia, 7h17 de Brasília: traz os posts novos do Instagram
 
 permissions:
   contents: read
@@ -34,6 +37,10 @@ jobs:
           SUPABASE_URL: ${{ vars.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
         run: python3 tools/build.py site
+      - name: Posts do Instagram (Behold)
+        env:
+          BEHOLD_FEED_URL: ${{ vars.BEHOLD_FEED_URL }}
+        run: python3 tools/insta.py site
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

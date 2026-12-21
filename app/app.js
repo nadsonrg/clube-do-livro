@@ -407,8 +407,31 @@ function viewHome() {
     <div class="sec"><h2>Avisos recentes</h2></div>
     <div class="card">${noticesHtml(4)}</div>
     ${recent.length ? `<div class="sec"><h2>Novas marcações</h2><a href="#atividade">Ver atividade</a></div>${recent.map(actCard).join('')}` : ''}
-  </div></div>`);
-  bindActs();
+  </div></div>
+  <div id="insta">${instaHtml()}</div>`);
+  bindActs(); loadInsta();
+}
+/* ---------- Instagram do clube: os posts chegam todo dia pelo build (tools/insta.py) ---------- */
+const IG_USER = 'umblogeumlivro';
+let igFeed = (() => { try { return JSON.parse(localStorage.getItem('cdl.ig') || 'null'); } catch { return null; } })(), igAt = 0;
+function instaHtml() {
+  const u = igFeed?.user || IG_USER, posts = (igFeed?.posts || []).filter(p => /^https:\/\/(www\.)?instagram\.com\//.test(p.url) && /^insta\/\d+\.(jpg|png|webp)$/.test(p.img));
+  const prof = `https://www.instagram.com/${encodeURIComponent(u)}/`;
+  return `<div class="sec"><h2>No Instagram</h2><a href="${prof}" target="_blank" rel="noopener noreferrer">@${esc(u)}</a></div>
+  <div class="card igcard">
+    ${posts.length ? `<div class="iggrid">${posts.slice(0, posts.length >= 3 ? Math.min(9, posts.length - posts.length % 3) : posts.length).map(p => `<a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer" aria-label="Abrir post no Instagram${p.cap ? ': ' + esc(p.cap.slice(0, 80)) : ''}"><img src="${esc(p.img)}" alt="" loading="lazy">${p.type === 'VIDEO' ? `<span class="igv">${ic('play')}</span>` : p.type === 'CAROUSEL_ALBUM' ? '<span class="igv igc"></span>' : ''}</a>`).join('')}</div>` : ''}
+    <a class="igfoot" href="${prof}" target="_blank" rel="noopener noreferrer"><span class="igdot"></span><span><b>@${esc(u)}</b><span class="tiny muted">${posts.length ? 'Posts novos aparecem aqui todo dia' : 'Dicas de leitura, resenhas e novidades'}</span></span><span class="btn sm">Ver perfil</span></a>
+  </div>`;
+}
+async function loadInsta() {
+  if (Date.now() - igAt < 10 * 60e3) return; igAt = Date.now();
+  try {
+    const r = await fetch('insta/feed.json', { cache: 'no-cache' }); if (!r.ok) return;
+    const f = await r.json(); if (!f || !Array.isArray(f.posts)) return;
+    igFeed = { user: String(f.user || IG_USER).slice(0, 40), posts: f.posts.slice(0, 9).map(p => ({ url: String(p.url || ''), img: String(p.img || ''), cap: String(p.cap || '').slice(0, 300), type: String(p.type || '') })) };
+    localStorage.setItem('cdl.ig', JSON.stringify(igFeed));
+    const el = $('#insta'); if (el) el.innerHTML = instaHtml();
+  } catch { }
 }
 function noticesList() {
   const b = book(S.monthBook);
