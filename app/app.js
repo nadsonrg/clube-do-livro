@@ -2932,14 +2932,14 @@ function fxTick(now) {
   if (s.sleigh && !ending && now > FX.sleigh && SANTA.ok) {
     FX.sleigh = now + rnd(22000, 38000);
     const sw = Math.min(W < 500 ? W * .62 : 340, 360), sh = sw * SANTA.img.height / SANTA.img.width;
-    // cada passagem faz um caminho diferente, em sequência: →, ←, subindo, mergulho, subindo ao contrário
+    // cada passagem faz um caminho diferente, sempre atravessando pelo meio da tela:
+    // subindo de baixo (esq→dir), descendo do meio para baixo (dir→esq), subindo ao contrário, arco pelo centro
     const R = [
-      [-sw, H * .2, W + sw, H * .12, -H * .05],
-      [W + sw, H * .28, -sw, H * .16, -H * .06],
       [-sw * .6, H * .88, W + sw * .6, H * .06, -H * .08],
-      [-sw, H * .12, W + sw, H * .14, H * .32],
+      [W + sw * .6, H * .4, -sw * .6, H * .92, H * .05],
       [W + sw * .6, H * .9, -sw * .6, H * .1, -H * .06],
-    ][(FX.sIdx = ((FX.sIdx ?? -1) + 1) % 5)];
+      [-sw, H * .38, W + sw, H * .4, H * .2],
+    ][(FX.sIdx = ((FX.sIdx ?? -1) + 1) % 4)];
     const dist = Math.hypot(R[2] - R[0], R[3] - R[1]) * 1.1;
     FX.parts.push({ sl: 1, R, u: 0, du: (W < 500 ? 2.1 : 3) / dist, w: sw, h: sh, ph: rnd(0, 6) });
   }
