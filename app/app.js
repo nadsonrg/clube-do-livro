@@ -41,6 +41,7 @@ const P = {
   pencil: '<path d="M4 20l1-5L16 4l4 4L9 19z"/><path d="M14 6l4 4"/>',
   search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/>',
   play: '<path d="M7 4.5v15l13-7.5z"/>',
+  pause: '<path d="M7 4.5h3.5v15H7zM13.5 4.5H17v15h-3.5z"/>',
   share: '<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/>',
 };
 const ic = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n]}</svg>`;
@@ -48,9 +49,26 @@ const ic = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stro
 /* ---------- dados ---------- */
 const KEY = 'cdl.v1';
 const COLORS = ['#3C5A6E', '#C85A32', '#4E6E58', '#9B4D6C', '#B07D2B', '#5C4B8A', '#2F7A78', '#A2453C'];
-const REACTS = ['❤️', '😂', '😮', '😢', '👏', '🤔'];
+const REACTS = ['❤️', '😂', '😮', '😢', '👏', '🤔', '🔥', '😱'];
+const EMOJIS = {
+  'Rostos': '😂 🤣 😊 🥹 😍 🥰 😘 😮 😱 😳 🤯 😢 😭 😤 😡 🤔 🧐 🙄 😏 😬 🤭 🫢 😅 🥲 🤩 😎 🫠 😴 🥱 🤢 😈 🤡'.split(' '),
+  'Gestos': '👏 🙌 👍 👎 🙏 🫶 💪 🤝 🤌 ✌️ 👀 ✍️ 🫡 🤦 🤷 💃'.split(' '),
+  'Corações': '❤️ 🧡 💛 💚 💙 💜 🤎 🖤 🤍 💔 ❤️‍🔥 💘'.split(' '),
+  'Do livro': '📚 📖 🔖 ✨ 🔥 💡 🎭 🌹 🌊 🌙 ⭐ ☕ 🍷 ⚡ 💀 👻 🕯️ 🗝️ 💍 ⚖️ 🎩 🐦 🌧️ 🏛️'.split(' '),
+};
+// escolhedor de emoji completo (abre por cima, devolve a escolha)
+function emojiPicker(onPick) {
+  const s = sheet(`<h3>Escolha uma reação</h3><div class="emotabs">${Object.keys(EMOJIS).map((k, i) => `<button data-et="${i}" aria-pressed="${!i}">${k}</button>`).join('')}</div>
+    <div class="emogrid">${Object.entries(EMOJIS).map(([k, v], i) => `<div data-ep="${i}" ${i ? 'hidden' : ''}>${v.map(e => `<button data-pick="${e}" aria-label="${e}">${e}</button>`).join('')}</div>`).join('')}</div>`);
+  s.addEventListener('click', e => {
+    const t = e.target.closest('[data-et]'); if (t) { $$('[data-et]', s).forEach(x => x.setAttribute('aria-pressed', x === t)); $$('[data-ep]', s).forEach(x => x.hidden = x.dataset.ep !== t.dataset.et); return; }
+    const p = e.target.closest('[data-pick]'); if (p) { closeSheet(true); onPick(p.dataset.pick); }
+  });
+}
 const HL = { amarelo: '#f2c94c', verde: '#7fb38a', azul: '#7ea6c4', rosa: '#e79aa6' };
-const TYPE = { highlight: 'Destaque', comment: 'Comentário', attention: 'Atenção', reaction: 'Reação', underline: 'Lápis', strike: 'Riscado' };
+const TYPE = { highlight: 'Destaque', comment: 'Comentário', attention: 'Atenção', reaction: 'Reação', underline: 'Sublinhado', strike: 'Riscado', draw: 'Desenho' };
+const VERB = { highlight: 'destacou', comment: 'comentou', attention: 'pediu atenção', reaction: 'reagiu', underline: 'sublinhou', strike: 'riscou', draw: 'desenhou na página' };
+const TCOLOR = { attention: '#d4562a', comment: '#3C5A6E', reaction: '#b5832c', underline: '#6f655a', strike: '#6f655a', draw: '#4E6E58' };
 const listPt = a => { try { return new Intl.ListFormat('pt-BR', { type: 'conjunction' }).format(a); } catch { return a.join(', '); } };
 
 function seed() {
@@ -66,10 +84,10 @@ function seed() {
     club: { name: 'Clube do Livro', code: 'MACHADO1899', meet: { date: '2027-01-09', time: '19:30', place: 'Local a combinar' } },
     members,
     books: [
-      { id: 'dom', title: 'Dom Casmurro', author: 'Machado de Assis', year: 1899, src: 'books/dom-casmurro.json', color: '#3C5A6E', art: 'sea', month: 'Dezembro 2026', blurb: 'Bentinho, já velho, tenta "atar as duas pontas da vida" e contar sua história com Capitu, a menina dos olhos de ressaca.' },
-      { id: 'ali', title: 'O Alienista', author: 'Machado de Assis', year: 1882, color: '#C85A32', art: 'moon', month: 'Novembro 2026', blurb: 'O doutor Simão Bacamarte abre a Casa Verde em Itaguaí e decide estudar a loucura a fundo.' },
-      { id: 'ira', title: 'Iracema', author: 'José de Alencar', year: 1865, color: '#4E6E58', art: 'books', month: 'Outubro 2026', blurb: 'A lenda do Ceará: Iracema, a virgem dos lábios de mel, e o guerreiro português Martim.' },
-      { id: 'cor', title: 'O Cortiço', author: 'Aluísio Azevedo', year: 1890, color: '#262320', art: 'flying', month: 'Setembro 2026', blurb: 'A vida fervilhante de um cortiço no Rio de Janeiro do século XIX.' },
+      { id: 'dom', title: 'Dom Casmurro', author: 'Machado de Assis', year: 1899, src: 'books/dom-casmurro.json', coverImg: 'img/capa-dom.jpg', color: '#3C5A6E', month: 'Dezembro 2026', blurb: 'Bentinho, já velho, tenta "atar as duas pontas da vida" e contar sua história com Capitu, a menina dos olhos de ressaca.' },
+      { id: 'ali', title: 'O Alienista', author: 'Machado de Assis', year: 1882, color: '#C85A32', month: 'Novembro 2026', blurb: 'O doutor Simão Bacamarte abre a Casa Verde em Itaguaí e decide estudar a loucura a fundo.' },
+      { id: 'ira', title: 'Iracema', author: 'José de Alencar', year: 1865, color: '#4E6E58', month: 'Outubro 2026', blurb: 'A lenda do Ceará: Iracema, a virgem dos lábios de mel, e o guerreiro português Martim.' },
+      { id: 'cor', title: 'O Cortiço', author: 'Aluísio Azevedo', year: 1890, color: '#7a3b2e', month: 'Setembro 2026', blurb: 'A vida fervilhante de um cortiço no Rio de Janeiro do século XIX.' },
     ],
     monthBook: 'dom', progress,
     marks: [
@@ -92,7 +110,7 @@ function seed() {
 let S;
 try { S = JSON.parse(localStorage.getItem(KEY)); } catch { S = null; }
 if (!S || S.v !== 1) S = seed();
-S.books.forEach(b => { if (b.src === 'books/dom-casmurro.epub') b.src = 'books/dom-casmurro.json'; });
+S.books.forEach(b => { if (b.src === 'books/dom-casmurro.epub') b.src = 'books/dom-casmurro.json'; if (b.id === 'dom' && !b.coverImg) b.coverImg = 'img/capa-dom.jpg'; if (b.id === 'cor' && b.color === '#262320') b.color = '#7a3b2e'; });
 // preferências novas entram sem apagar o que já foi salvo
 S.set = { theme: 'light', font: 'Literata', size: 19, lh: 1.6, margin: 1, bright: 100, mode: 'paged', anim: 'curl', live: true, presence: true, statL: 'chap', statR: 'pct', ...S.set };
 S.bm ||= []; S.seenAtt ||= {}; S.hist ||= {}; S.stats ||= { ms: {}, days: {} }; S.club.started ||= Date.now() - 20 * 864e5;
@@ -129,6 +147,7 @@ function loadBook(id) {
       if (!buf) throw new Error('Arquivo deste livro não está neste aparelho.');
       bk = await Formats.openBuffer(buf, b.type || 'epub', b.title);
     }
+    if (bk.cover && !b.coverImg) b.coverImg = bk.cover; // capa do próprio arquivo
     b.meta = { total: bk.total, ch: bk.chapters.map(c => ({ t: c.title, s: c.start, l: c.len })) };
     resolveMarks(id, bk);
     // progresso de exemplo em % vira posição no texto
@@ -152,8 +171,9 @@ const myMax = bid => Math.max(prog(S.me, bid).max || 0, prog(S.me, bid).pos || 0
 const isSpoiler = m => !S.spoil && m.userId !== S.me && m.pos != null && m.pos > myMax(m.bookId) + 400;
 
 /* ---------- capa ---------- */
-const coverText = (b, extra) => `<div class="cover" style="--cv:${b.color}">${extra}<div class="ct">${esc(b.title)}</div><div class="ca">${esc(b.author)}</div>${b.year ? `<div class="cy">${b.year}</div>` : ''}</div>`;
-const cover = (b, extra = '') => { const img = b.coverImg || (b.art && `img/${b.art}.jpg`); return img ? `<div class="cover img" style="--cv:${b.color}">${extra}<img src="${esc(img)}" alt="Capa de ${esc(b.title)}" draggable="false"></div>` : coverText(b, extra); };
+// capa sem imagem: capa tipográfica, como um livro de tecido (nunca uma figura aleatória)
+const coverText = (b, extra) => `<div class="cover typo" style="--cv:${b.color}">${extra}<div class="cf"><div class="ca">${esc(b.author)}</div><div class="orn">✦</div><div class="ct">${esc(b.title)}</div>${b.year ? `<div class="cy">${b.year}</div>` : ''}</div></div>`;
+const cover = (b, extra = '') => { const img = b.coverImg; return img ? `<div class="cover img" style="--cv:${b.color}">${extra}<img src="${esc(img)}" alt="Capa de ${esc(b.title)}" draggable="false"></div>` : coverText(b, extra); };
 
 /* ---------- folhas e aviso ---------- */
 let sheetEl, scrimEl;
@@ -258,7 +278,7 @@ function viewHome() {
   const avg = Math.round(S.members.reduce((a, m) => a + prog(m.id, b.id).pct, 0) / S.members.length);
   const mt = S.club.meet, md = new Date(mt.date + 'T12:00'), days = Math.round((md - new Date(new Date().toDateString())) / 864e5);
   const recent = S.marks.filter(m => m.bookId === b.id && m.userId !== S.me && !isSpoiler(m)).sort((x, y) => y.at - x.at).slice(0, 2);
-  shell(`
+  shell(`<div class="hgrid"><div class="hcol">
     <div class="card month">
       <button class="cvbtn" data-openbook aria-label="Abrir ${esc(b.title)}">${cover(b)}</button>
       <div>
@@ -272,18 +292,19 @@ function viewHome() {
     </div>
     <div class="meet"><div class="d"><b>${md.getDate()}</b><span>${md.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '')}</span></div>
       <div><b>Encontro do mês</b><div class="small" style="opacity:.85">${md.toLocaleDateString('pt-BR', { weekday: 'long' })}, ${esc(mt.time)} · ${esc(mt.place)}</div><div class="tiny" style="opacity:.75">${days > 0 ? `faltam ${days} dias` : days === 0 ? 'é hoje!' : 'já aconteceu'}</div></div></div>
+    </div><div class="hcol">
     <div class="sec"><h2>O grupo</h2><a href="#grupo">Ver todos</a></div>
     <div class="card"><div class="nowrow">${reading.length ? `<span class="avs">${reading.map(m => av(m, 'sm')).join('')}</span><span class="live">${esc(listPt(reading.map(m => m.name)))} ${reading.length > 1 ? 'estão' : 'está'} lendo agora</span>` : '<span class="muted small">Ninguém lendo agora</span>'}<span class="grow"></span><span class="muted small">média <b>${avg}%</b></span></div>
       <div class="grp-mini">${others.slice(0, 4).map(m => { const q = prog(m.id, b.id); return `<div class="grp-row" style="--c:${m.color}">${av(m, 'sm')}<div><div style="display:flex;justify-content:space-between"><span>${esc(m.name)}</span><span class="muted tiny">${chapLabel(b, q.pos || 0)}</span></div><div class="bar"><i style="width:${q.pct}%"></i></div></div><b>${Math.floor(q.pct)}%</b></div>`; }).join('')}</div></div>
     <div class="sec"><h2>Avisos recentes</h2></div>
     <div class="card">${noticesHtml(4)}</div>
     ${recent.length ? `<div class="sec"><h2>Novas marcações</h2><a href="#atividade">Ver atividade</a></div>${recent.map(actCard).join('')}` : ''}
-  `);
+  </div></div>`);
   bindActs();
 }
 function noticesList() {
   const b = book(S.monthBook);
-  const fromMarks = S.marks.filter(m => m.userId !== S.me && !isSpoiler(m)).map(m => ({ icon: m.type === 'attention' ? 'alert' : 'chat', t: `${mem(m.userId).name} ${{ attention: 'marcou "atenção"', highlight: 'destacou um trecho', reaction: 'reagiu a um trecho', underline: 'sublinhou a lápis', strike: 'riscou um trecho' }[m.type] || (m.link ? 'deixou um vídeo num trecho' : 'comentou um trecho')}`, d: `${b.title} · ${chapLabel(b, m.pos || 0)}`, at: m.at, mark: m.id }));
+  const fromMarks = S.marks.filter(m => m.userId !== S.me && !isSpoiler(m)).map(m => ({ icon: m.type === 'attention' ? 'alert' : 'chat', t: `${mem(m.userId).name} ${{ attention: 'marcou "atenção"', highlight: 'destacou um trecho', reaction: 'reagiu a um trecho', underline: 'sublinhou a lápis', strike: 'riscou um trecho', draw: 'desenhou na página' }[m.type] || (m.link ? 'deixou um vídeo num trecho' : 'comentou um trecho')}`, d: `${b.title} · ${chapLabel(b, m.pos || 0)}`, at: m.at, mark: m.id }));
   const replies = S.marks.filter(m => m.userId === S.me).flatMap(m => m.replies.filter(r => r.userId !== S.me).map(r => ({ icon: 'chat', t: `${mem(r.userId).name} respondeu seu comentário`, d: r.text, at: r.at, mark: m.id })));
   return [...S.notices, ...fromMarks, ...replies].sort((a, b) => b.at - a.at);
 }
@@ -366,41 +387,61 @@ function memberStats(id) {
 
 /* ---------- 5. Atividade ---------- */
 let actFilter = 'all';
+function inkPreview(m, h = 120) {
+  if (!m.ink?.length) return '';
+  // usa a posição do traço na tela (st.v, em "em"), que guarda a relação entre traços
+  const all = [];
+  const pts = m.ink.map(st => { const P = st.v || st.pts; all.push(...P); return P; });
+  const xs = all.map(p => p[0]), ys = all.map(p => p[1]), pad = 1;
+  const x0 = Math.min(...xs) - pad, y0 = Math.min(...ys) - pad, w = Math.max(4, Math.max(...xs) - x0 + pad), hh = Math.max(2, Math.max(...ys) - y0 + pad);
+  const paths = m.ink.map((st, i) => { const t = INK[st.tool] || INK.pen; return `<path d="${pathD(pts[i], p => [+(p[0] - x0).toFixed(2), +(p[1] - y0).toFixed(2)])}" fill="none" stroke="${st.color}" stroke-width="${Math.max(.12, t.w)}" stroke-opacity="${t.op}" stroke-linecap="round" stroke-linejoin="round"/>`; }).join('');
+  return `<div class="inkprev"><svg viewBox="0 0 ${w.toFixed(2)} ${hh.toFixed(2)}" style="max-height:${h}px" preserveAspectRatio="xMidYMid meet">${paths}</svg></div>`;
+}
 function actCard(m) {
   const u = mem(m.userId), b = book(m.bookId), sp = isSpoiler(m);
   const nr = Object.values(m.reactions).reduce((a, x) => a + x.length, 0);
-  const top = Object.entries(m.reactions).filter(([, v]) => v.length).map(([k]) => k).slice(0, 3).join('');
-  return `<article class="card act ${sp ? 'veil' : ''}" style="--c:${m.type === 'highlight' ? m.color || u.color : m.type === 'attention' ? '#d4562a' : u.color}">
-    <div class="hd">${av(u, 'sm')}<div class="grow"><b>${esc(u.name)}</b> <span class="tiny muted">${ago(m.at)}</span><div class="tiny muted">${esc(b.title)} · ${chapLabel(b, m.pos || 0)}</div></div><span class="tag ${m.type}">${TYPE[m.type]}</span></div>
-    <blockquote class="quote">${esc(m.quote)}</blockquote>${m.text ? `<p class="cm">${esc(m.text)}</p>` : ''}${sp ? '' : linkCard(m.link)}
-    ${sp ? `<div class="vmsg"><div>Marcação à frente de onde você está<br><button class="btn sm ghost" data-unveil="${m.id}" style="margin-top:8px">${ic('eye')} Mostrar mesmo assim</button></div></div>` : ''}
-    <div class="ft">${nr ? `<span>${top} ${nr}</span>` : ''}${m.replies.length ? `<span>${m.replies.length} ${m.replies.length > 1 ? 'respostas' : 'resposta'}</span>` : ''}<span class="grow"></span>
-      <button class="link" data-open="${m.id}">Conversa</button><button class="link" data-goto="${m.id}">Ir ao trecho ${ic('arrow').replace('<svg', '<svg style="width:15px;height:15px;vertical-align:-3px"')}</button></div>
+  const top = Object.entries(m.reactions).filter(([, v]) => v.length).sort((a, z) => z[1].length - a[1].length).map(([k]) => k).slice(0, 3);
+  const c = m.type === 'highlight' ? m.color || u.color : TCOLOR[m.type] || u.color;
+  const chs = b.meta?.ch[m.ch]?.t?.replace(/^[IVXLC]+\.\s*/, '');
+  const verb = m.link && m.type === 'comment' ? 'compartilhou um vídeo' : VERB[m.type] || 'marcou';
+  return `<article class="post ${m.type}${sp ? ' veil' : ''}" style="--c:${c}">
+    <header>${av(u)}<div class="who"><div><b>${esc(u.name)}</b> <span class="verb">${verb}</span></div><div class="where">${ago(m.at)} · ${chapLabel(b, m.pos || 0)}${chs ? ` · ${esc(chs)}` : ''}</div></div>${m.type === 'attention' ? `<span class="att-tag">${ic('alert')}Atenção</span>` : m.type === 'reaction' && top[0] ? `<span class="re-tag">${top[0]}</span>` : ''}</header>
+    ${sp ? `<button class="spoil" data-unveil="${m.id}">${ic('eye')}<span><b>Trecho mais à frente</b><span>Você ainda não chegou em ${chapLabel(b, m.pos || 0).toLowerCase()}. Toque para revelar.</span></span></button>`
+      : `${inkPreview(m)}<blockquote class="q${m.type === 'highlight' ? ' hl' : ''}"><span>${esc(m.quote)}</span></blockquote>${m.text ? `<p class="txt">${esc(m.text)}</p>` : ''}${linkCard(m.link)}`}
+    <footer>${nr ? `<span class="rx">${top.join('')}<b>${nr}</b></span>` : ''}<button class="pb" data-open="${m.id}" aria-label="Conversa">${ic('chat')}${m.replies.length ? `<b>${m.replies.length}</b>` : '<span>Responder</span>'}</button><span class="grow"></span>
+      ${sp ? '' : `<button class="pb" data-share="${m.id}" aria-label="Compartilhar">${ic('share')}</button>`}<button class="pb go" data-goto="${m.id}" aria-label="Ir ao trecho">Ler ${ic('arrow')}</button></footer>
   </article>`;
 }
 function bindActs() {
   $('main').onclick = e => {
     const ob = e.target.closest('[data-openbook]'); if (ob) { openBookAnim(ob.closest('.month')?.querySelector('.cover') || ob); return; }
+    const sh = e.target.closest('[data-share]'); if (sh) { shareMark(sh.dataset.share); return; }
     const t = e.target.closest('[data-open],[data-goto],[data-unveil],[data-mark]'); if (!t) return;
-    if (t.dataset.unveil) { t.closest('.veil').classList.remove('veil'); t.closest('.vmsg').remove(); }
+    if (t.dataset.unveil) { const m = S.marks.find(x => x.id === t.dataset.unveil); if (m) m._seen = true; const card = t.closest('.post'); card.outerHTML = actCard(m); }
     else if (t.dataset.goto) gotoMark(t.dataset.goto);
     else showMark(t.dataset.open || t.dataset.mark);
   };
 }
 let actTab = 'feed';
-const actTabs = () => `<div class="seg" style="margin:4px 0 12px"><button data-tab="feed" aria-pressed="${actTab === 'feed'}">Comentários e marcas</button><button data-tab="linha" aria-pressed="${actTab === 'linha'}">Linha do tempo</button></div>`;
+const actTabs = () => `<div class="seg acttabs"><button data-tab="feed" aria-pressed="${actTab === 'feed'}">${ic('chat')}Conversas</button><button data-tab="linha" aria-pressed="${actTab === 'linha'}">${ic('spark')}Linha do tempo</button></div>`;
+function dayLabel(t) { const d = new Date(t), n = new Date(); const diff = Math.round((new Date(n.toDateString()) - new Date(d.toDateString())) / 864e5); return diff === 0 ? 'Hoje' : diff === 1 ? 'Ontem' : diff < 7 ? d.toLocaleDateString('pt-BR', { weekday: 'long' }) : d.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' }); }
 function bindTabs() { $('main .seg').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) { actTab = b.dataset.tab; viewActivity(); } }; }
 function viewActivity() {
   if (actTab === 'linha') return viewTimeline();
-  const F = { all: 'Tudo', comment: 'Comentários', attention: 'Atenção', highlight: 'Destaques', mine: 'Minhas' };
-  const list = S.marks.filter(m => actFilter === 'all' || (actFilter === 'mine' ? m.userId === S.me : m.type === actFilter)).sort((a, b) => b.at - a.at);
-  const hidden = list.filter(isSpoiler).length;
-  shell(`<div class="sec" style="margin-top:8px"><h2>Atividade do clube</h2></div>${actTabs()}
-    <div class="chips">${Object.entries(F).map(([k, v]) => `<button data-f="${k}" aria-pressed="${actFilter === k}">${v}</button>`).join('')}</div>
-    <div class="toggle"><span>Mostrar marcações à frente de mim${hidden ? ` <span class="muted small">(${hidden} ocultas)</span>` : ''}</span><input type="checkbox" class="sw" id="spoil" ${S.spoil ? 'checked' : ''}></div>
-    ${list.map(actCard).join('') || '<div class="card"><p class="muted" style="margin:0">Nenhuma marcação aqui ainda. Selecione um trecho no leitor para começar.</p></div>'}`);
+  const F = { all: 'Tudo', comment: 'Comentários', attention: 'Atenção', highlight: 'Destaques', reaction: 'Reações', pencil: 'Lápis', mine: 'Minhas' };
+  const fit = m => actFilter === 'all' || (actFilter === 'mine' ? m.userId === S.me : actFilter === 'pencil' ? ['underline', 'strike', 'draw'].includes(m.type) : m.type === actFilter);
+  const all = S.marks.filter(fit).sort((a, b) => b.at - a.at);
+  const hidden = all.filter(m => isSpoiler(m) && !m._seen).length;
+  const list = S.spoil ? all : all.filter(m => !isSpoiler(m) || m._seen);
+  const cnt = k => S.marks.filter(m => k === 'all' || (k === 'mine' ? m.userId === S.me : k === 'pencil' ? ['underline', 'strike', 'draw'].includes(m.type) : m.type === k)).length;
+  let last = '', feed = '';
+  for (const m of list) { const d = dayLabel(m.at); if (d !== last) { feed += `<h4 class="day">${d}</h4>`; last = d; } feed += actCard(m); }
+  shell(`<div class="acthead"><h2>Atividade</h2>${actTabs()}</div>
+    <div class="filters"><div class="chips">${Object.entries(F).map(([k, v]) => `<button data-f="${k}" aria-pressed="${actFilter === k}">${v}<span>${cnt(k)}</span></button>`).join('')}</div>
+      <button class="spbtn${S.spoil ? ' on' : ''}" id="spoil" aria-pressed="${S.spoil}" title="Mostrar marcações à frente de mim">${ic('eye')}<span>${S.spoil ? 'Mostrando tudo' : hidden ? `${hidden} à frente` : 'Sem spoilers'}</span></button></div>
+    <div class="feed">${feed || '<div class="empty">Nenhuma marcação aqui ainda.<br><span class="muted small">Selecione um trecho no leitor para começar a conversa.</span></div>'}</div>`);
   $('.chips').onclick = e => { const b = e.target.closest('[data-f]'); if (b) { actFilter = b.dataset.f; viewActivity(); } };
-  $('#spoil').onchange = e => { S.spoil = e.target.checked; save(); viewActivity(); };
+  $('#spoil').onclick = () => { S.spoil = !S.spoil; save(); viewActivity(); };
   bindActs(); bindTabs();
 }
 
@@ -438,37 +479,111 @@ function viewTimeline() {
     myLong && ['Seu capítulo mais demorado', chName(+myLong[0]), fmtTime(myLong[1] / 60000)],
   ].filter(Boolean);
   const ticks = [0, .25, .5, .75, 1].map(f => ({ f, ch: chapAt(b, f * total * .999) + 1 }));
-  shell(`<div class="sec" style="margin-top:8px"><h2>Atividade do clube</h2></div>${actTabs()}
-    <div class="card tl">
-      <div class="tl-head"><button class="btn sm" id="tlplay">${ic('spark')} Ver o time-lapse</button><span class="tl-date" id="tldate">hoje</span></div>
-      <div class="tl-track" id="tltrack">
-        <div class="tl-axis"></div>
-        ${ticks.map(t => `<span class="tl-tick" style="left:${t.f * 100}%">cap. ${t.ch}</span>`).join('')}
-        ${marks.map(m => { const u = mem(m.userId), sp = isSpoiler(m); return `<button class="tl-m t-${m.type}${sp ? ' lock' : ''}" data-tm="${m.id}" style="left:${m.pos / total * 100}%;--c:${m.type === 'attention' ? '#d4562a' : u.color}" aria-label="${sp ? 'Marcação à frente' : esc(u.name) + ': ' + TYPE[m.type]}">${sp ? '' : `<span class="av sm" style="--c:${u.color};${u.img ? `background-image:url(${esc(u.img)})` : ''}">${u.img ? '' : esc(u.name[0])}</span>`}</button>`; }).join('')}
-        ${S.members.map(m => `<span class="tl-a${m.id === S.me ? ' me' : ''}" data-ta="${m.id}" style="left:${prog(m.id, b.id).pct}%">${av(m, 'sm')}</span>`).join('')}
+  const lane = m => (S.members.indexOf(m) % 3);
+  shell(`<div class="acthead"><h2>Atividade</h2>${actTabs()}</div>
+    <section class="tlx" id="tlx">
+      <div class="tlx-top">
+        <div class="tlx-when"><b id="tldate">Agora</b><span id="tlday" class="muted small">ao vivo</span></div>
+        <div class="tlx-ctl"><button class="tlx-play" id="tlplay" aria-label="Reproduzir o mês">${ic('play')}</button><button class="tlx-speed" id="tlspd" aria-label="Velocidade">1×</button></div>
       </div>
-      <input type="range" id="tlrange" min="0" max="1000" value="1000" aria-label="Momento do mês">
-      <div class="tl-legend"><span><i style="background:var(--slate)"></i>comentário</span><span><i style="background:#d4562a"></i>atenção</span><span><i style="background:var(--forest)"></i>destaque</span><span><i style="background:#8a6d3b"></i>reação</span></div>
-    </div>
+      <div class="tlx-stage" id="tlstage">
+        <div class="tlx-world" id="tlworld">
+          <div class="tlx-sky"></div>
+          ${chs.map(c => `<span class="tlx-ch" style="left:${c.s / total * 100}%;width:${c.l / total * 100}%"></span>`).join('')}
+          <div class="tlx-road"></div>
+          ${ticks.map(t => `<span class="tlx-tick" style="left:${t.f * 100}%">cap. ${t.ch}</span>`).join('')}
+          ${marks.map(m => { const u = mem(m.userId), sp = isSpoiler(m) && !m._seen; return `<button class="tlx-pin t-${m.type}${sp ? ' lock' : ''}" data-tm="${m.id}" style="left:${m.pos / total * 100}%;--c:${m.type === 'attention' ? '#d4562a' : m.type === 'highlight' ? m.color || u.color : u.color}" aria-label="${sp ? 'Marcação à frente' : esc(u.name) + ': ' + TYPE[m.type]}"><i>${sp ? '' : m.type === 'attention' ? '!' : m.type === 'reaction' ? Object.keys(m.reactions).find(k => m.reactions[k].length) || '♥' : ''}</i></button>`; }).join('')}
+          ${S.members.map(m => `<span class="tlx-a l${lane(m)}${m.id === S.me ? ' me' : ''}" data-ta="${m.id}" style="left:${prog(m.id, b.id).pct}%"><span class="walk">${av(m, 'sm')}</span><span class="nm">${esc(m.id === S.me ? 'você' : m.name)}</span></span>`).join('')}
+        </div>
+        <div class="tlx-bubbles" id="tlbub"></div>
+        <div class="tlx-zoom" id="tlzoom" hidden></div>
+        <div class="tlx-hint" id="tlhint">${ic('arrow')} Arraste para voltar no tempo · toque num balão para ver</div>
+      </div>
+      <input type="range" id="tlrange" class="tlx-range" min="0" max="1000" value="1000" aria-label="Momento do mês">
+      <div class="tlx-scale"><span>${new Date(S.club.started).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' })}</span><span>hoje</span></div>
+      <div class="tl-legend"><span><i style="background:var(--slate)"></i>comentário</span><span><i style="background:#d4562a"></i>atenção</span><span><i style="background:var(--forest)"></i>destaque</span><span><i style="background:#b5832c"></i>reação</span></div>
+    </section>
     <div class="sec"><h2>Curiosidades da leitura</h2></div>
     <div class="facts">${facts.map(([k, v, d]) => `<div class="card fact"><span class="muted tiny">${k}</span><b>${v}</b><span class="small muted">${d}</span></div>`).join('')}</div>
     <p class="tiny muted">Tempos do grupo e pausas são de exemplo neste protótipo; os seus são medidos de verdade enquanto você lê.</p>`);
   bindTabs();
-  const start = S.club.started, span = Date.now() - start;
-  const draw = t => {
-    for (const el of $$('[data-ta]')) el.style.left = clamp(pctAt(el.dataset.ta, b.id, t), 0, 100) + '%';
-    for (const el of $$('[data-tm]')) { const m = marks.find(x => x.id === el.dataset.tm); el.classList.toggle('on', pctAt(m.userId, b.id, t) * total / 100 >= m.pos - 50 || t >= 1); }
-    $('#tldate').textContent = t >= 1 ? 'hoje' : new Date(start + t * span).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' });
+  const start = S.club.started, span = Date.now() - start, days = Math.max(1, Math.round(span / 864e5));
+  const stage = $('#tlstage'), world = $('#tlworld'), bub = $('#tlbub'), zoomEl = $('#tlzoom');
+  const prevOn = {}, prevX = {};
+  let T = 1, playing = false, speed = 1, zoomed = false, last = 0;
+  const bubble = m => {
+    const u = mem(m.userId), sp = isSpoiler(m) && !m._seen, x = m.pos / total * 100;
+    const el = document.createElement('button'); el.className = `tlx-bub t-${m.type} l${lane(u)}`; el.dataset.tm = m.id;
+    el.style.left = clamp(x, 8, 92) + '%'; el.style.setProperty('--tail', (x - clamp(x, 8, 92)) * stage.clientWidth / 100 + 'px');
+    el.style.setProperty('--c', m.type === 'attention' ? '#d4562a' : u.color);
+    const what = sp ? 'marcou um trecho mais à frente' : m.type === 'reaction' ? `reagiu ${Object.keys(m.reactions).find(k => m.reactions[k].length) || ''}` : m.text ? `“${m.text.slice(0, 60)}${m.text.length > 60 ? '…' : ''}”` : `${VERB[m.type]}: “${m.quote.slice(0, 44)}…”`;
+    el.innerHTML = `<b>${esc(u.name)}</b> ${m.type === 'attention' ? '<span class="a">⚠ atenção</span> ' : ''}<span>${esc(what)}</span>`;
+    bub.append(el);
+    while (bub.children.length > 3) bub.firstChild.remove();
+    setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 400); }, 2600 / Math.sqrt(speed));
+  };
+  const draw = (t, live) => {
+    T = t;
+    for (const el of $$('[data-ta]', world)) {
+      const x = clamp(pctAt(el.dataset.ta, b.id, t), 0, 100);
+      el.classList.toggle('walking', Math.abs(x - (prevX[el.dataset.ta] ?? x)) > .02 && !!live);
+      prevX[el.dataset.ta] = x; el.style.left = x + '%';
+    }
+    for (const el of $$('[data-tm]', world)) {
+      const m = marks.find(x => x.id === el.dataset.tm), on = t >= 1 || pctAt(m.userId, b.id, t) * total / 100 >= m.pos - 50;
+      if (on && !prevOn[m.id] && live) bubble(m);
+      prevOn[m.id] = on; el.classList.toggle('on', on);
+    }
+    const d = new Date(start + t * span);
+    $('#tldate').textContent = t >= 1 ? 'Agora' : d.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' });
+    $('#tlday').textContent = t >= 1 ? 'onde cada um está hoje' : `dia ${Math.max(1, Math.ceil(t * days))} de ${days} · ${d.toLocaleDateString('pt-BR', { weekday: 'long' })}`;
     $('#tlrange').value = Math.round(t * 1000);
   };
   draw(1);
-  $('#tlrange').oninput = e => { cancelAnimationFrame(tlRaf); draw(e.target.value / 1000); };
-  $('#tlplay').onclick = () => {
-    cancelAnimationFrame(tlRaf); const t0 = performance.now(), dur = 9000;
-    const step = now => { const t = Math.min(1, (now - t0) / dur); draw(t); if (t < 1 && $('#tltrack')) tlRaf = requestAnimationFrame(step); };
+  const setPlay = v => {
+    playing = v; $('#tlplay').innerHTML = ic(v ? 'pause' : 'play'); $('#tlx').classList.toggle('playing', v); cancelAnimationFrame(tlRaf);
+    if (v) { $('#tlhint').classList.add('gone'); last = performance.now(); tlRaf = requestAnimationFrame(step); }
+    else $$('.tlx-a.walking', world).forEach(e => e.classList.remove('walking'));
+  };
+  const step = now => {
+    if (!$('#tlstage')) return;
+    const dt = Math.min(64, now - last); last = now;
+    const t = Math.min(1, T + dt / 14000 * speed);
+    draw(t, true); if (t >= 1) return setPlay(false);
     tlRaf = requestAnimationFrame(step);
   };
-  $('#tltrack').onclick = e => { const t = e.target.closest('[data-tm]'); if (t) showMark(t.dataset.tm); };
+  $('#tlplay').onclick = () => { if (zoomed) unzoom(); if (playing) return setPlay(false); if (T >= 1) draw(0); setPlay(true); };
+  $('#tlspd').onclick = e => { speed = { 1: 2, 2: 4, 4: 1 }[speed]; e.currentTarget.textContent = speed + '×'; };
+  $('#tlrange').oninput = e => { setPlay(false); const t = e.target.value / 1000; draw(t, t > T); };
+  // arrastar com o dedo no palco = voltar/avançar no tempo
+  let drag = null, dragMoved = false;
+  stage.addEventListener('pointerdown', e => { if (zoomed || e.target.closest('.tlx-zoom')) return; drag = { x: e.clientX, t: T }; dragMoved = false; });
+  stage.addEventListener('pointermove', e => {
+    if (!drag) return; const dx = e.clientX - drag.x;
+    if (!dragMoved && Math.abs(dx) > 6) { dragMoved = true; try { stage.setPointerCapture(e.pointerId); } catch { } if (playing) setPlay(false); $('#tlhint').classList.add('gone'); }
+    if (dragMoved) { const t = clamp(drag.t + dx / stage.clientWidth * .9, 0, 1); draw(t, t > T); }
+  });
+  const end = () => { drag = null; setTimeout(() => { dragMoved = false; }, 0); };
+  stage.addEventListener('pointerup', end); stage.addEventListener('pointercancel', end);
+  // tocar num balão ou num pino: o palco aproxima naquele ponto
+  let wasPlaying = false;
+  const zoomTo = id => {
+    const m = marks.find(x => x.id === id); if (!m) return;
+    const u = mem(m.userId), sp = isSpoiler(m) && !m._seen, x = m.pos / total * 100;
+    wasPlaying = playing || wasPlaying; setPlay(false); zoomed = true;
+    world.style.transformOrigin = `${x}% 80%`; world.style.transform = 'scale(2.6)'; stage.classList.add('zoomed');
+    bub.innerHTML = '';
+    zoomEl.hidden = false;
+    zoomEl.innerHTML = `<div class="zc" style="--c:${m.type === 'attention' ? '#d4562a' : u.color}"><div class="zh">${av(u)}<div class="grow"><b>${esc(u.name)}</b> <span class="muted">${VERB[m.type]}</span><div class="tiny muted">${new Date(m.at).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' })} · ${chapLabel(b, m.pos)}</div></div>${m.type === 'attention' ? `<span class="att-tag">${ic('alert')}Atenção</span>` : ''}</div>
+      ${sp ? '<p class="muted small">Esse trecho fica mais à frente de onde você está. Abrir pode estragar surpresas.</p>' : `<blockquote class="q">${esc(m.quote.slice(0, 220))}</blockquote>${m.text ? `<p class="small" style="margin:8px 0 0">${esc(m.text)}</p>` : ''}`}
+      <div class="zb"><button class="btn sm ghost" id="zback">${ic('back')} Voltar</button>${sp ? `<button class="btn sm ghost" id="zshow">${ic('eye')} Mostrar</button>` : ''}${sp ? '' : `<button class="btn sm ghost" id="zsh" aria-label="Compartilhar">${ic('share')}</button>`}<button class="btn sm" id="zgo">Ir ao trecho ${ic('arrow')}</button></div></div>`;
+    requestAnimationFrame(() => zoomEl.classList.add('on'));
+    $('#zback').onclick = () => { const wp = wasPlaying; wasPlaying = false; unzoom(); if (wp) setPlay(true); };
+    $('#zgo').onclick = () => gotoMark(m.id); $('#zsh') && ($('#zsh').onclick = () => shareMark(m.id));
+    if ($('#zshow')) $('#zshow').onclick = () => { m._seen = true; zoomTo(m.id); };
+  };
+  const unzoom = () => { zoomed = false; world.style.transform = ''; stage.classList.remove('zoomed'); zoomEl.classList.remove('on'); setTimeout(() => { if (!zoomed) zoomEl.hidden = true; }, 350); };
+  stage.addEventListener('click', e => { const t = e.target.closest('[data-tm]'); if (t && !dragMoved && !zoomed) zoomTo(t.dataset.tm); });
 }
 let tlRaf;
 
@@ -530,7 +645,7 @@ function viewAdmin() {
       const buf = await f.arrayBuffer(); const bk = await Formats.openBuffer(buf.slice(0), type, f.name);
       if (!bk.chapters.length) throw new Error('vazio');
       const id = 'b' + uid(); await idb.put(id, buf);
-      S.books.push({ id, type, coverImg: bk.cover, title: (bk.title || f.name).slice(0, 120), author: (bk.author || 'Autor desconhecido').slice(0, 80), idb: true, color: COLORS[S.books.length % COLORS.length], art: ['books', 'moon', 'sea', 'flying'][S.books.length % 4] });
+      S.books.push({ id, type, coverImg: bk.cover, title: (bk.title || f.name).slice(0, 120), author: (bk.author || 'Autor desconhecido').slice(0, 80), idb: true, color: COLORS[S.books.length % COLORS.length] });
       save(); toast(`"${esc(bk.title)}" foi para a estante (${bk.chapters.length} capítulos).`); viewAdmin();
     } catch (e) { console.error(e); msg.textContent = /DRM|Huffman|PDF|MOBI|selecionável/.test(e.message) ? e.message : 'Não consegui abrir este arquivo. Ele pode estar protegido (DRM) ou danificado.'; }
   };
@@ -559,23 +674,29 @@ function showMark(id) {
     $('#sv', s).onclick = () => { m._seen = true; showMark(id); }; return;
   }
   const draw = () => {
-    const rs = REACTS.map(r => { const who = m.reactions[r] || []; return `<button data-r="${r}" class="${who.includes(S.me) ? 'mine' : ''}" title="${esc(who.map(w => mem(w).name).join(', '))}">${r}${who.length ? `<b>${who.length}</b>` : ''}</button>`; }).join('');
-    return `<div style="display:flex;gap:10px;align-items:center;margin-bottom:12px">${av(u)}<div style="flex:1"><b>${esc(u.name)}</b><div class="tiny muted">${ago(m.at)} · ${chapLabel(b, m.pos || 0)}</div></div><span class="tag ${m.type}">${TYPE[m.type]}</span></div>
-      <blockquote class="quote" style="--c:${m.type === 'attention' ? '#d4562a' : m.color || u.color}">${esc(m.quote)}</blockquote>
-      ${m.text ? `<p style="font-size:17px">${esc(m.text)}</p>` : ''}${linkCard(m.link)}
-      <div class="reacts">${rs}</div>
+    const rs = [...new Set([...Object.keys(m.reactions).filter(k => m.reactions[k].length), ...REACTS])].slice(0, 12).map(r => { const who = m.reactions[r] || []; return `<button data-r="${r}" class="${who.includes(S.me) ? 'mine' : ''}" title="${esc(who.map(w => mem(w).name).join(', '))}">${r}${who.length ? `<b>${who.length}</b>` : ''}</button>`; }).join('');
+    const head = m.type === 'attention'
+      ? `<div class="att-sheet"><div class="att-band"><span class="att-big">${ic('alert')}</span><div><b>Atenção</b><span>${esc(u.name)} pede cuidado com este trecho</span></div></div>
+        <div class="att-who">${av(u, 'sm')}<span class="tiny muted">${ago(m.at)} · ${chapLabel(b, m.pos || 0)}</span></div>
+        <blockquote class="att-q">${esc(m.quote)}</blockquote>${m.text ? `<div class="att-why"><span class="tiny">Por quê</span><p>${esc(m.text)}</p></div>` : ''}${linkCard(m.link)}</div>`
+      : `<div style="display:flex;gap:10px;align-items:center;margin-bottom:12px">${av(u)}<div style="flex:1"><b>${esc(u.name)}</b> <span class="muted">${VERB[m.type] || ''}</span><div class="tiny muted">${ago(m.at)} · ${chapLabel(b, m.pos || 0)}</div></div></div>
+      ${inkPreview(m, 160)}<blockquote class="quote q-${m.type}" style="--c:${m.color || u.color}">${esc(m.quote)}</blockquote>
+      ${m.text ? `<p style="font-size:17px">${esc(m.text)}</p>` : ''}${linkCard(m.link)}`;
+    return `${head}
+      <div class="reacts">${rs}<button data-rmore aria-label="Mais emojis" class="more">${ic('plus')}</button></div>
       <div id="reps">${m.replies.map(r => `<div class="reply">${av(mem(r.userId), 'sm')}<div><b class="small">${esc(mem(r.userId).name)}</b> <span class="tiny muted">${ago(r.at)}</span><p>${esc(r.text)}</p></div></div>`).join('')}</div>
       <form id="rf" style="display:flex;gap:8px;margin-top:10px"><input class="f" id="rt" placeholder="Responder…" maxlength="300" autocomplete="off"><button class="btn" aria-label="Enviar resposta" style="padding:0 14px">${ic('send')}</button></form>
-      <div style="display:flex;gap:16px;margin-top:14px">${R.open ? '' : `<button class="link" id="gm">Ir ao trecho</button>`}${m.userId === S.me ? `<button class="link" id="dl" style="color:#c0392b">Apagar marcação</button>` : ''}</div>`;
+      <div style="display:flex;gap:16px;margin-top:14px;flex-wrap:wrap"><button class="link" id="shm">${ic('share')} Compartilhar imagem</button>${R.open ? '' : `<button class="link" id="gm">Ir ao trecho</button>`}${m.userId === S.me ? `<button class="link" id="dl" style="color:#c0392b">Apagar marcação</button>` : ''}</div>`;
   };
   const s = sheet(`<div id="mk">${draw()}</div>`);
   const bind = () => {
     $('#rf', s).onsubmit = e => { e.preventDefault(); const t = $('#rt', s).value.trim(); if (!t) return; m.replies.push({ id: uid(), userId: S.me, text: t.slice(0, 300), at: Date.now() }); save(); redraw(); simReply(m); };
     $('#gm', s) && ($('#gm', s).onclick = () => gotoMark(id));
+    $('#shm', s).onclick = () => shareMark(id);
     $('#dl', s) && ($('#dl', s).onclick = () => { S.marks = S.marks.filter(x => x !== m); save(); closeSheet(); refreshAfterMarks(); toast('Marcação apagada.'); });
   };
   const redraw = () => { $('#mk', s).innerHTML = draw(); bind(); refreshAfterMarks(true); };
-  s.addEventListener('click', e => { const r = e.target.closest('[data-r]'); if (!r) return; const k = r.dataset.r, a = m.reactions[k] ||= []; const i = a.indexOf(S.me); i < 0 ? (a.push(S.me), burst(k)) : a.splice(i, 1); save(); redraw(); });
+  s.addEventListener('click', e => { if (e.target.closest('[data-rmore]')) { emojiPicker(k => { const a = m.reactions[k] ||= []; if (!a.includes(S.me)) a.push(S.me); save(); burst(k); refreshAfterMarks(true); showMark(id); }); return; } const r = e.target.closest('[data-r]'); if (!r) return; const k = r.dataset.r, a = m.reactions[k] ||= []; const i = a.indexOf(S.me); i < 0 ? (a.push(S.me), burst(k)) : a.splice(i, 1); save(); redraw(); });
   bind();
 }
 function refreshAfterMarks(soft) {
@@ -594,20 +715,23 @@ async function openReader(bid = S.monthBook, target) {
   el.innerHTML = `
     <div class="r-top"><button class="ib" id="rx" aria-label="Voltar">${ic('back')}</button>
       <div class="r-title"><b id="rct">${esc(b.title)}</b><span id="rcs">${esc(b.author)}</span></div>
-      <button class="ib" id="rbm" aria-label="Marcar esta página" aria-pressed="false">${ic('bm')}</button><button class="ib" id="rtoc" aria-label="Capítulos e marcadores">${ic('list')}</button><button class="ib" id="rset" aria-label="Ajustes de leitura">${ic('aa')}</button></div>
+      <button class="ib" id="rpen" aria-label="Desenhar na página">${ic('pencil')}</button><button class="ib" id="rbm" aria-label="Marcar esta página" aria-pressed="false">${ic('bm')}</button><button class="ib" id="rtoc" aria-label="Capítulos e marcadores">${ic('list')}</button><button class="ib" id="rset" aria-label="Ajustes de leitura">${ic('aa')}</button></div>
     <div class="r-grp" id="rgrp" title="Progresso do grupo"></div>
-    <div class="r-view" id="rview"><div class="r-page" id="rpage"><div class="r-content" id="rc"></div></div><div class="r-ribbon" id="rrib"></div><div class="r-here" id="rhere" aria-live="polite"></div><div class="r-dim" id="rdim"></div><div class="r-load" id="rload">Abrindo o livro…</div></div>
+    <div class="r-view" id="rview"><div class="r-page" id="rpage"><div class="r-content" id="rc"></div></div><div class="r-ribbon" id="rrib"></div><button class="r-att" id="ratt" aria-live="polite"></button><div class="r-here" id="rhere" aria-live="polite"></div><div class="r-dim" id="rdim"></div><div class="r-load" id="rload">Abrindo o livro…</div></div>
     <div class="r-bot"><div class="meta"><button class="stat" id="rpg" aria-label="Trocar informação">&nbsp;</button><button class="stat" id="rpct" aria-label="Trocar informação">&nbsp;</button></div>
       <input type="range" id="rsl" min="0" max="1000" value="0" aria-label="Posição no livro">
-      <div class="acts"><button class="ib" id="rnotes">${ic('note')} Notas do capítulo</button><button class="ib" id="rmode">${ic('moon')} <span id="rthm"></span></button></div></div>`;
+      <div class="acts"><button class="ib" id="rnotes">${ic('note')} Notas do capítulo</button><button class="ib" id="rauto" aria-label="Rolagem automática" aria-pressed="false">${ic('play')} <span>Auto</span></button><button class="ib" id="rmode">${ic('moon')} <span id="rthm"></span></button></div></div>`;
   document.body.append(el); document.body.style.overflow = 'hidden';
   R.el = el; R.view = $('#rview'); R.pageEl = $('#rpage'); R.c = $('#rc');
   if (location.hash !== '#ler') history.pushState(null, '', '#ler');
   $('#rx').onclick = () => closeReader();
   $('#rbm').onclick = toggleBookmark;
+  $('#rpen').onclick = () => drawMode(!R.drawing);
+  $('#rauto').onclick = () => autoPanel();
+  bindPinch();
   $('#rpg').onclick = () => { const o = ['chap', 'book', 'chleft', 'loc']; S.set.statL = o[(o.indexOf(S.set.statL) + 1) % o.length]; save(); afterMove(R.anchor); };
   $('#rpct').onclick = () => { const o = ['pct', 'left', 'chnum']; S.set.statR = o[(o.indexOf(S.set.statR) + 1) % o.length]; save(); afterMove(R.anchor); };
-  R.lastT = Date.now();
+  R.lastT = Date.now(); R.attKey = null; R.hereKey = null;
   $('#rtoc').onclick = showToc; $('#rset').onclick = showSettings; $('#rnotes').onclick = showChapterNotes; $('#rgrp').onclick = showGroupSheet;
   $('#rmode').onclick = () => { const order = ['light', 'sepia', 'dark']; S.set.theme = order[(order.indexOf(S.set.theme) + 1) % 3]; save(); applySettings(); };
   const sl = $('#rsl');
@@ -629,6 +753,8 @@ async function openReader(bid = S.monthBook, target) {
 }
 function closeReader(silent) {
   if (!R.open) return;
+  if (R.drawing) drawMode(false);
+  autoStop(true);
   trackTime(); savePos(R.anchor); R.open = false; me() && (me().now = false); save();
   R.ro?.disconnect(); removeEventListener('keydown', onKey); document.removeEventListener('selectionchange', onSel);
   R.el.remove(); document.body.style.overflow = ''; hideSel(); closeSheet(true);
@@ -639,7 +765,15 @@ function applySettings(keep = true) {
   const s = S.set, el = R.el; if (!el || !R.open) return;
   const off = keep && R.bk ? (R.anchor ?? firstOffset()) : null;
   el.dataset.rt = s.theme;
-  const W = R.view.clientWidth, mPx = [12, 22, 38][s.margin] + Math.max(0, (W - 680) / 2);
+  const W = R.view.clientWidth, H = R.view.clientHeight;
+  // tablet deitado: duas páginas lado a lado, como um livro aberto
+  R.spread = s.mode === 'paged' && s.spread !== false && W >= 900 && W > H * 1.1;
+  const mPx = R.spread ? Math.max(40, Math.round(W * .045)) + [0, 10, 24][s.margin] : [14, 24, 40][s.margin] + Math.max(0, (W - 700) / 2);
+  // altura da página em linhas inteiras: o bloco de texto fica certinho, alinhado em cima e embaixo
+  const lineH = s.size * s.lh, avail = H - 2 * (R.spread ? 34 : 22), lines = Math.max(6, Math.floor(avail / lineH));
+  el.style.setProperty('--ch', s.mode === 'paged' ? lines * lineH + 'px' : 'auto');
+  el.style.setProperty('--pvv', s.mode === 'paged' ? Math.floor((H - lines * lineH) / 2) + 'px' : '12px');
+  el.classList.toggle('spread', R.spread);
   el.style.setProperty('--rf', FONTS[s.font]);
   el.style.setProperty('--rs', s.size + 'px');
   el.style.setProperty('--rl', s.lh);
@@ -663,6 +797,7 @@ function render1(ch) {
   decorate();
   R.c.style.transform = '';
   layout();
+  renderInk();
 }
 function decorate() {
   const list = S.marks.filter(m => m.bookId === R.bid && m.ch === R.ch).sort((a, b) => (a.start ?? 0) - (b.start ?? 0));
@@ -671,18 +806,24 @@ function decorate() {
     [m.start, m.end] = hit; m.pos = R.bk.chapters[R.ch].start + m.start;
     const u = mem(m.userId), veiled = isSpoiler(m) && !m._seen;
     const fresh = R.fresh === m.id || R.drawAtt === m.id;
+    if (m.type === 'draw') hit[1] = Math.min(hit[1], hit[0] + 1);
     const els = Epub.wrap(R.c, hit[0], hit[1], () => { const k = document.createElement('mark'); k.dataset.m = m.id; k.className = `t-${m.type}${veiled ? ' veiled' : ''}${fresh ? ' drawn' : ''}${R.holdAtt === m.id ? ' hold' : ''}`; if (m.type === 'highlight') k.style.setProperty('--mc', m.color || u.color); return k; });
     if (!els.length) continue;
-    const bd = document.createElement('span'); bd.className = 'bdg' + (m.type === 'attention' ? ' att' : '') + (m.link ? ' vid' : '') + (veiled ? ' lock' : '') + (fresh ? ' pop' : ''); bd.dataset.m = m.id; bd.style.setProperty('--c', u.color);
-    bd.setAttribute('role', 'button'); bd.setAttribute('aria-label', `Marcação de ${u.name}`);
-    if (u.img) bd.style.backgroundImage = `url(${u.img})`; else bd.dataset.i = u.name[0];
+    const emo = m.type === 'reaction' && !veiled ? Object.entries(m.reactions).sort((x, y) => y[1].length - x[1].length).find(([, v]) => v.length)?.[0] : null;
+    const kind = veiled ? 'lock' : m.type === 'attention' ? 'att' : emo ? 'emo' : m.type === 'comment' || m.text ? 'cmt' : ['underline', 'strike', 'draw'].includes(m.type) ? 'pen' : 'hl';
+    const bd = document.createElement('span'); bd.className = `bdg ${kind}` + (m.link ? ' vid' : '') + (fresh ? ' pop' : ''); bd.dataset.m = m.id; bd.style.setProperty('--c', m.type === 'highlight' ? m.color || u.color : u.color);
+    bd.setAttribute('role', 'button'); bd.setAttribute('aria-label', `${TYPE[m.type] || 'Marcação'} de ${u.name}`);
+    if (kind === 'att') bd.textContent = '!';
+    else if (kind === 'emo') { bd.textContent = emo; const n = Object.values(m.reactions).reduce((a, x) => a + x.length, 0); if (n > 1) bd.dataset.n = n; }
+    else if (u.img) bd.style.backgroundImage = `url(${u.img})`; else bd.dataset.i = u.name[0];
+    if (m.type === 'comment' || m.type === 'attention') els.forEach(e => e.style.setProperty('--uc', u.color));
     els[els.length - 1].after(bd);
   }
 }
 function layout() {
   if (S.set.mode !== 'paged') { R.pages = 1; return; }
   const W = R.view.clientWidth, m = parseFloat(R.el.style.getPropertyValue('--rm'));
-  R.W = W; R.el.style.setProperty('--cw', (W - 2 * m) + 'px');
+  R.W = W; R.el.style.setProperty('--cw', (R.spread ? (W - 4 * m) / 2 : W - 2 * m) + 'px');
   const sent = $('#rsent', R.c); if (!sent) { R.pages = 1; return; }
   const x = sent.getBoundingClientRect().left - R.c.getBoundingClientRect().left;
   R.pages = Math.max(1, Math.floor(x / W) + 1);
@@ -706,6 +847,87 @@ function firstOffset(pg, below = 0) {
   return 0;
 }
 // primeiro caractere com caixa na tela a partir do deslocamento (pula espaços entre parágrafos)
+/* ---------- lápis à mão: riscar, marcar e desenhar com o dedo ----------
+   Cada traço fica preso a uma letra do texto (deslocamento no capítulo) e é guardado em "em"
+   relativo a essa letra; assim acompanha o texto quando a fonte ou a tela mudam. */
+const SVGNS = 'http://www.w3.org/2000/svg';
+const INK = { pen: { w: .12, op: 1 }, marker: { w: .95, op: .38 } };
+const INKC = ['#C85A32', '#3C5A6E', '#4E6E58', '#262320', '#d4a017', '#c2447a'];
+const pathD = (pts, f) => { if (!pts.length) return ''; const P = pts.map(f); if (P.length < 3) return `M${P[0][0]},${P[0][1]}` + P.slice(1).map(p => `L${p[0]},${p[1]}`).join('') + (P.length === 1 ? 'l.1,.1' : ''); let d = `M${P[0][0]},${P[0][1]}`; for (let i = 1; i < P.length - 1; i++) { const mx = (P[i][0] + P[i + 1][0]) / 2, my = (P[i][1] + P[i + 1][1]) / 2; d += `Q${P[i][0]},${P[i][1]} ${mx},${my}`; } const L = P[P.length - 1]; return d + `L${L[0]},${L[1]}`; };
+function strokeEl(st, f, fs) {
+  const t = INK[st.tool] || INK.pen, p = document.createElementNS(SVGNS, 'path');
+  p.setAttribute('d', pathD(st.pts, f)); p.setAttribute('fill', 'none'); p.setAttribute('stroke', st.color); p.setAttribute('stroke-width', Math.max(1.5, t.w * fs));
+  p.setAttribute('stroke-linecap', 'round'); p.setAttribute('stroke-linejoin', 'round'); p.setAttribute('stroke-opacity', t.op);
+  if (st.tool === 'marker') p.style.mixBlendMode = 'multiply';
+  return p;
+}
+function renderInk() {
+  $('.ink', R.c)?.remove();
+  const list = S.marks.filter(m => m.bookId === R.bid && m.ch === R.ch && m.type === 'draw' && m.ink && !(isSpoiler(m) && !m._seen));
+  if (!list.length) return;
+  const svg = document.createElementNS(SVGNS, 'svg'); svg.setAttribute('class', 'ink'); R.c.append(svg);
+  const cr = R.c.getBoundingClientRect(), fs = S.set.size;
+  for (const m of list) for (const st of m.ink) {
+    const r = rectAt(st.a); if (!r) continue;
+    const ox = r.left - cr.left, oy = r.top - cr.top;
+    const el = strokeEl(st, ([x, y]) => [+(ox + x * fs).toFixed(1), +(oy + y * fs).toFixed(1)], fs); el.dataset.m = m.id;
+    if (R.fresh === m.id) el.classList.add('fresh');
+    svg.append(el);
+  }
+}
+function offsetAtPoint(x, y) {
+  let node, off; const ov = $('#rdraw'); if (ov) ov.style.pointerEvents = 'none';
+  if (document.caretRangeFromPoint) { const r = document.caretRangeFromPoint(x, y); node = r?.startContainer; off = r?.startOffset; }
+  else if (document.caretPositionFromPoint) { const r = document.caretPositionFromPoint(x, y); node = r?.offsetNode; off = r?.offset; }
+  if (ov) ov.style.pointerEvents = '';
+  if (node && R.c.contains(node) && node.nodeType === 3 && !node.parentNode.closest('.bdg')) return Epub.offsetOf(R.c, node, off);
+  return R.range ? R.range[0] : firstOffset();
+}
+function drawMode(on) {
+  $('#rdraw')?.remove(); $('#rdtools')?.remove(); R.el.classList.toggle('drawing', !!on);
+  if (!on) { R.drawing = null; if (R.drawMark) { const m = R.drawMark; R.drawMark = null; toast(`Desenho salvo (${m.ink.length} ${m.ink.length > 1 ? 'traços' : 'traço'}). O grupo vê nesta página.`); } return; }
+  hideSel(); getSelection().removeAllRanges();
+  R.drawing = { tool: 'pen', color: INKC[0] };
+  const svg = document.createElementNS(SVGNS, 'svg'); svg.id = 'rdraw'; svg.setAttribute('class', 'r-draw'); R.view.append(svg);
+  const bar = document.createElement('div'); bar.id = 'rdtools'; bar.className = 'r-dtools';
+  bar.innerHTML = `<button data-tool="pen" aria-pressed="true" aria-label="Caneta">${ic('pencil')}<span>Caneta</span></button><button data-tool="marker" aria-pressed="false" aria-label="Marca-texto"><i class="mk"></i><span>Marcador</span></button>
+    <span class="sep"></span>${INKC.map((c, i) => `<button class="col" data-col="${c}" style="--k:${c}" aria-pressed="${!i}" aria-label="Cor ${i + 1}"></button>`).join('')}
+    <span class="sep"></span><button data-undo aria-label="Desfazer">${ic('back')}<span>Desfazer</span></button><button class="done" data-done>Pronto</button>`;
+  R.el.append(bar);
+  bar.onclick = e => {
+    const t = e.target.closest('button'); if (!t) return;
+    if (t.dataset.tool) { R.drawing.tool = t.dataset.tool; $$('[data-tool]', bar).forEach(x => x.setAttribute('aria-pressed', x === t)); }
+    if (t.dataset.col) { R.drawing.color = t.dataset.col; $$('[data-col]', bar).forEach(x => x.setAttribute('aria-pressed', x === t)); }
+    if ('undo' in t.dataset) { const m = R.drawMark || [...S.marks].reverse().find(x => x.type === 'draw' && x.userId === S.me && x.bookId === R.bid && x.ch === R.ch); if (m) { m.ink.pop(); if (!m.ink.length) { S.marks = S.marks.filter(x => x !== m); if (R.drawMark === m) R.drawMark = null; } save(); R.rerender(); } }
+    if ('done' in t.dataset) drawMode(false);
+  };
+  let cur = null, pts = [];
+  const stop = e => e.stopPropagation();
+  ['click', 'pointerup', 'touchstart', 'touchend'].forEach(k => svg.addEventListener(k, stop));
+  svg.addEventListener('pointerdown', e => {
+    e.stopPropagation(); e.preventDefault(); svg.setPointerCapture(e.pointerId);
+    pts = [[e.clientX, e.clientY]]; const vr = R.view.getBoundingClientRect();
+    cur = strokeEl({ tool: R.drawing.tool, color: R.drawing.color, pts: [] }, p => p, S.set.size); svg.append(cur); cur._vr = vr;
+  });
+  svg.addEventListener('pointermove', e => {
+    if (!cur) return; e.stopPropagation();
+    const L = pts[pts.length - 1]; if (Math.hypot(e.clientX - L[0], e.clientY - L[1]) < 2.5) return;
+    pts.push([e.clientX, e.clientY]); cur.setAttribute('d', pathD(pts, ([x, y]) => [x - cur._vr.left, y - cur._vr.top]));
+  });
+  svg.addEventListener('pointerup', e => {
+    if (!cur) return; cur.remove(); cur = null;
+    if (pts.length < 2) return;
+    // âncora: a letra mais próxima do começo do traço
+    const a = offsetAtPoint(pts[0][0], pts[0][1]), r = rectAt(a); if (!r) return;
+    const vr0 = R.view.getBoundingClientRect(), fs = S.set.size, st = { a, tool: R.drawing.tool, color: R.drawing.color, pts: pts.map(([x, y]) => [+((x - r.left) / fs).toFixed(3), +((y - r.top) / fs).toFixed(3)]), v: pts.map(([x, y]) => [+((x - vr0.left) / fs).toFixed(2), +((y - vr0.top) / fs).toFixed(2)]) };
+    if (!R.drawMark) {
+      const q = R.text.slice(a, a + 120).replace(/\s+/g, ' ').trim();
+      R.drawMark = { id: uid(), bookId: R.bid, userId: S.me, ch: R.ch, start: a, end: Math.min(R.text.length, a + Math.max(1, q.length)), quote: q, pos: R.bk.chapters[R.ch].start + a, at: Date.now(), reactions: {}, replies: [], text: '', type: 'draw', ink: [] };
+      S.marks.push(R.drawMark);
+    }
+    R.drawMark.ink.push(st); save(); R.fresh = null; renderInk();
+  });
+}
 function rectAt(off) {
   let acc = 0; const rg = document.createRange();
   for (const t of Epub.texts(R.c)) {
@@ -756,7 +978,8 @@ function afterMove(keepOff) {
   drawGroupStrip();
   R.range = pageRange();
   updatePresence(); updateBookmark();
-  if (keepOff == null) { trackTime(); checkAttention(); }
+  if (keepOff == null) trackTime();
+  checkAttention();
   if (p.pct >= 100 && !p.done) { p.done = Date.now(); save(); setTimeout(() => celebrate(R.bid, true), 700); }
 }
 // tempo de leitura real (pausas longas não contam)
@@ -796,20 +1019,21 @@ function toggleBookmark() {
   save(); updateBookmark();
 }
 // ao chegar num trecho com "atenção": alerta na tela, depois o risco aparece
+// Atenção: quando a página tem um trecho marcado com "atenção", aparece embaixo uma pílula piscando.
+// Tocar nela mostra o trecho (pulsa) e abre o aviso de atenção.
 function checkAttention() {
-  if (!R.range) return;
+  const pill = $('#ratt'); if (!pill || !R.range) return;
   const [a, b] = R.range;
-  const m = S.marks.find(x => x.bookId === R.bid && x.ch === R.ch && x.type === 'attention' && x.userId !== S.me && !S.seenAtt[x.id] && x.start >= a && x.start < b && !(isSpoiler(x) && !x._seen));
-  if (!m) return;
-  S.seenAtt[m.id] = 1; save();
-  const u = mem(m.userId), els = $$(`mark[data-m="${m.id}"]`, R.c);
-  els.forEach(e => e.classList.add('hold'));
-  const ov = document.createElement('div'); ov.className = 'att-alert';
-  ov.innerHTML = `<div class="att-box"><span class="att-ic">${ic('alert')}</span><b>Atenção!</b><span>${av(u, 'sm')} ${esc(u.name)} marcou um trecho nesta página</span>${m.text ? `<em>“${esc(m.text.slice(0, 110))}${m.text.length > 110 ? '…' : ''}”</em>` : ''}</div>`;
-  R.view.append(ov);
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { setTimeout(() => { ov.remove(); els.forEach(e => e.classList.remove('hold')); }, 1800); return; }
-  setTimeout(() => { ov.classList.add('out'); els.forEach(e => { e.classList.remove('hold'); e.classList.add('drawn'); }); setTimeout(() => ov.remove(), 500); }, 2100);
-  ov.onclick = () => { ov.remove(); els.forEach(e => { e.classList.remove('hold'); e.classList.add('drawn'); }); };
+  const list = S.marks.filter(x => x.bookId === R.bid && x.ch === R.ch && x.type === 'attention' && x.start != null && x.start < b && (x.end ?? x.start) > a && !(isSpoiler(x) && !x._seen));
+  const key = list.map(x => x.id).join();
+  if (key === R.attKey) return; R.attKey = key;
+  if (!list.length) { pill.classList.remove('on'); return; }
+  const who = [...new Set(list.map(x => mem(x.userId).name))];
+  pill.innerHTML = `<span class="ai">${ic('alert')}</span><span><b>Atenção</b> ${list.length > 1 ? `${list.length} trechos nesta página` : `${esc(who[0] === me().name ? 'você marcou' : who[0] + ' pede cuidado')} aqui`}</span>`;
+  pill.onclick = () => { const m = list[R.attIdx = ((R.attIdx ?? -1) + 1) % list.length]; const els = $$(`mark[data-m="${m.id}"]`, R.c); els.forEach(e => { e.classList.remove('flash'); void e.offsetWidth; e.classList.add('flash'); }); setTimeout(() => showMark(m.id), 450); };
+  pill.classList.remove('on'); void pill.offsetWidth; pill.classList.add('on');
+  for (const m of list) if (!S.seenAtt[m.id]) { S.seenAtt[m.id] = 1; $$(`mark[data-m="${m.id}"]`, R.c).forEach(e => { e.classList.remove('drawn'); void e.offsetWidth; e.classList.add('drawn'); }); }
+  save();
 }
 function drawGroupStrip() {
   const b = book(R.bid), mine = prog(S.me, R.bid).pct;
@@ -821,7 +1045,7 @@ function pageRange() {
   if (S.set.mode === 'paged') return [a, R.page + 1 < R.pages ? firstOffset(R.page + 1) : len + 1];
   const b = firstOffset(null, R.pageEl.clientHeight - 40); return [a, b > a ? b : len + 1];
 }
-window.__cdl = { R, S, show: (c, o) => show(c, o), firstOffset: () => firstOffset(), toOffset: o => toOffset(o) };
+window.__cdl = { R, S, show: (c, o) => show(c, o), firstOffset: () => firstOffset(), toOffset: o => toOffset(o), applySettings: () => applySettings() };
 R.rerender = () => { const off = R.anchor ?? firstOffset(); render1(R.ch); toOffset(off); afterMove(off); };
 
 // virada de página com animação: deslizar, folhear (curl), esmaecer ou nenhuma
@@ -835,7 +1059,8 @@ async function turn(dir) {
   const style = S.set.anim, reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let ov = null;
   if (style !== 'none' && !reduce) { ov = R.pageEl.cloneNode(true); ov.removeAttribute('id'); ov.classList.add('r-ov'); $$('[id]', ov).forEach(x => x.removeAttribute('id')); R.view.append(ov); }
-  if (nch !== R.ch) { render1(nch); setPage(dir > 0 ? 0 : R.pages - 1); } else setPage(np);
+  const chChanged = nch !== R.ch;
+  if (chChanged) { render1(nch); setPage(dir > 0 ? 0 : R.pages - 1); } else setPage(np);
   afterMove();
   if (!ov) return;
   R.busy = true;
@@ -844,50 +1069,309 @@ async function turn(dir) {
     if (style === 'slide') {
       await Promise.all([ov.animate([{ transform: 'translateX(0)' }, { transform: `translateX(${-dir * 100}%)` }], { duration: 320, easing: ease }).finished,
         R.pageEl.animate([{ transform: `translateX(${dir * 100}%)` }, { transform: 'translateX(0)' }], { duration: 320, easing: ease }).finished]);
-    } else if (style === 'cinema') { // o texto da nova página surge de cima para baixo, linha a linha
-      const cu = document.createElement('div'); cu.className = 'r-curtain'; R.view.append(cu);
-      ov.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: 'forwards' });
-      await cu.animate([{ transform: 'translateY(-12%)' }, { transform: 'translateY(100%)' }], { duration: 1300, easing: 'cubic-bezier(.45,.1,.4,1)', fill: 'forwards' }).finished;
-      cu.remove();
-    } else if (style === 'zoom') {
-      await Promise.all([ov.animate([{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(1.08)' }], { duration: 340, easing: ease }).finished,
-        R.pageEl.animate([{ opacity: .3, transform: 'scale(.94)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 380, easing: ease }).finished]);
+    } else if (style === 'cinema') {
+      await cinemaTurn(ov, chChanged, dir);
+    } else if (style === 'zoom') { // a página velha recua e some; a nova chega de perto e assenta no lugar
+      ov.style.zIndex = 6;
+      const a1 = ov.animate([{ opacity: 1, transform: 'scale(1)', filter: 'blur(0)' }, { opacity: 0, transform: 'scale(.9)', filter: 'blur(3px)' }], { duration: 300, easing: 'cubic-bezier(.4,0,.6,1)', fill: 'forwards' });
+      const a2 = R.pageEl.animate([{ opacity: 0, transform: 'scale(1.07)' }, { opacity: 0, transform: 'scale(1.07)', offset: .3 }, { opacity: 1, transform: 'scale(1)' }], { duration: 520, easing: 'cubic-bezier(.2,.7,.2,1)' });
+      await Promise.all([a1.finished, a2.finished]);
     } else if (style === 'fade') {
       await ov.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 260, easing: 'ease-out' }).finished;
-    } else { // curl: a folha gira pela lombada, com sombra
-      R.view.classList.add('curl');
-      let leaf = ov;
-      if (dir < 0) { leaf = R.pageEl.cloneNode(true); leaf.removeAttribute('id'); leaf.classList.add('r-ov'); $$('[id]', leaf).forEach(x => x.removeAttribute('id')); leaf.style.zIndex = 5; R.view.append(leaf); }
-      leaf.style.transformOrigin = 'left center'; leaf.style.backfaceVisibility = 'hidden';
-      const sh = document.createElement('div'); sh.className = 'shade'; sh.style.background = 'linear-gradient(to left,rgb(0 0 0/.28),rgb(0 0 0/.06) 35%,transparent 60%)'; leaf.append(sh);
-      const under = document.createElement('div'); under.className = 'shade'; under.style.cssText = 'z-index:3;background:linear-gradient(to right,rgb(0 0 0/.22),transparent 55%)'; R.view.append(under);
-      const fr = dir > 0 ? [{ transform: 'rotateY(0deg)', boxShadow: '0 0 0 rgb(0 0 0/0)' }, { transform: 'rotateY(-100deg)', boxShadow: '-20px 0 40px rgb(0 0 0/.25)' }] : [{ transform: 'rotateY(-100deg)', boxShadow: '-20px 0 40px rgb(0 0 0/.25)' }, { transform: 'rotateY(0deg)', boxShadow: '0 0 0 rgb(0 0 0/0)' }];
-      const o = { duration: 620, easing: 'cubic-bezier(.45,.05,.35,1)' };
-      await Promise.all([leaf.animate(fr, o).finished, sh.animate(dir > 0 ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 1 }, { opacity: 0 }], o).finished, under.animate(dir > 0 ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 0 }, { opacity: 1 }], o).finished]);
-      if (leaf !== ov) leaf.remove(); under.remove(); R.view.classList.remove('curl');
+    } else { // folhear: a folha dobra de verdade a partir do canto
+      const c = curlSession(dir, ov);
+      await c.run(dir > 0 ? 0 : 1, dir > 0 ? 1 : 0, 720);
+      c.end();
     }
-  } catch { }
+  } catch (e) { console.warn('virada', e); }
   ov.remove(); R.busy = false;
+}
+/* ---------- dobra de página (geometria real) ----------
+   O canto da folha (C) vai até o ponto P. A linha da dobra é a mediatriz de C–P.
+   A parte da folha do lado de C é dobrada: some da frente e aparece refletida (o verso do papel).
+   Em duas páginas, só a folha da direita vira (avançar) ou a da esquerda (voltar). */
+function curlSession(dir, oldOv) {
+  const V = R.view, W = V.clientWidth, H = V.clientHeight, sp = R.spread;
+  // retângulo da folha que vira, nas coordenadas da tela do leitor
+  // voltar é o mesmo movimento ao contrário (a folha anterior se desdobra), então a geometria é sempre a do canto direito
+  const x0 = sp ? W / 2 : 0, x1 = W, PW = x1 - x0;
+  // avançar: a folha de cima é a página velha; voltar: a de cima é a página nova (anterior), que se desdobra
+  let top, under = null;
+  if (dir > 0) top = oldOv;
+  else {
+    top = R.pageEl.cloneNode(true); top.removeAttribute('id'); top.classList.add('r-ov'); $$('[id]', top).forEach(x => x.removeAttribute('id'));
+    oldOv.style.zIndex = 4; top.style.zIndex = 5; V.append(top); under = oldOv;
+  }
+  top.style.zIndex = 5;
+  const bg = getComputedStyle(R.el).getPropertyValue('--rbg') || '#fbf7f0';
+  const wrap = document.createElement('div'); wrap.className = 'curl-wrap';
+  const flap = document.createElement('div'); flap.className = 'curl-flap';
+  // o verso: papel com o texto da frente aparecendo de leve, espelhado
+  const ghost = top.cloneNode(true); ghost.className = 'curl-ghost'; flap.append(ghost);
+  const fsh = document.createElement('div'); fsh.className = 'curl-fsh'; flap.append(fsh);
+  wrap.append(flap); V.append(wrap);
+  const tsh = document.createElement('div'); tsh.className = 'curl-tsh'; top.append(tsh);
+  const ush = document.createElement('div'); ush.className = 'curl-ush'; V.insertBefore(ush, top);
+  Object.assign(flap.style, { background: bg });
+  const D = Math.hypot(W, H) * 2;
+  // corte de um polígono (lista de pontos) pelo semiplano n·(p - M) <= 0 (lado oposto ao canto)
+  const clipPoly = (poly, M, n, keepCorner) => {
+    const out = [], f = q => ((q[0] - M[0]) * n[0] + (q[1] - M[1]) * n[1]) * (keepCorner ? -1 : 1);
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i], b = poly[(i + 1) % poly.length], fa = f(a), fb = f(b);
+      if (fa <= 0) out.push(a);
+      if ((fa < 0 && fb > 0) || (fa > 0 && fb < 0)) { const t = fa / (fa - fb); out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); }
+    }
+    return out;
+  };
+  const rect = [[x0, 0], [x1, 0], [x1, H], [x0, H]], full = [[0, 0], [W, 0], [W, H], [0, H]];
+  const poly = pts => pts.length ? `polygon(${pts.map(q => `${q[0].toFixed(1)}px ${q[1].toFixed(1)}px`).join(',')})` : 'polygon(0 0,0 0,0 0)';
+  const set = t => {
+    t = clamp(t, 0, 1);
+    // o canto de baixo à direita vai até P, num arco que levanta a folha
+    const sgn = 1, Cx = x1, C = [Cx, H];
+    if (t <= 0.001) { top.style.clipPath = ''; wrap.style.display = 'none'; tsh.style.opacity = 0; ush.style.opacity = 0; return; }
+    wrap.style.display = '';
+    const e = t, lift = Math.sin(Math.PI * Math.min(1, e * 1.15)) * H * .22;
+    const P = [Cx - sgn * 2 * PW * e * 1.02, H - lift];
+    const M = [(C[0] + P[0]) / 2, (C[1] + P[1]) / 2];
+    let n = [C[0] - P[0], C[1] - P[1]]; const L = Math.hypot(n[0], n[1]) || 1; n = [n[0] / L, n[1] / L];
+    // frente: o que fica do lado oposto ao canto
+    top.style.clipPath = poly(clipPoly(full, M, n, false));
+    // aba refletida: região do lado do canto, espelhada pela dobra
+    const d = [-n[1], n[0]];
+    const a = d[0] * d[0] - d[1] * d[1], b = 2 * d[0] * d[1], c2 = b, d2 = d[1] * d[1] - d[0] * d[0];
+    const ex = M[0] - (a * M[0] + c2 * M[1]), ey = M[1] - (b * M[0] + d2 * M[1]);
+    flap.style.clipPath = poly(clipPoly(rect, M, n, true));
+    flap.style.transform = `matrix(${a},${b},${c2},${d2},${ex},${ey})`;
+    // sombras alinhadas com a dobra
+    const ang = Math.atan2(n[1], n[0]) * 180 / Math.PI;
+    const band = (el, w) => Object.assign(el.style, { left: (M[0] - D / 2) + 'px', top: (M[1] - D / 2) + 'px', width: D + 'px', height: D + 'px', transform: `rotate(${ang}deg)`, '--w': w + 'px' });
+    const wd = Math.min(90, 20 + 160 * Math.min(e, 1 - e + .2));
+    band(tsh, wd); band(fsh, wd * .8); band(ush, wd * 1.4);
+    // a sombra embaixo fica só fora da folha de cima
+    ush.style.clipPath = '';
+    tsh.style.opacity = ush.style.opacity = Math.min(1, e * 4) * Math.min(1, (1 - e) * 5 + .15);
+  };
+  const S0 = { t: dir > 0 ? 0 : 1 };
+  const run = (from, to, ms) => new Promise(res => {
+    const t0 = performance.now(), ease = x => x < .5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
+    const k = now => { const x = Math.min(1, (now - t0) / ms); S0.t = from + (to - from) * ease(x); set(S0.t); if (x < 1) requestAnimationFrame(k); else res(); };
+    requestAnimationFrame(k);
+  });
+  const end = () => { wrap.remove(); ush.remove(); tsh.remove(); if (top !== oldOv) top.remove(); };
+  set(S0.t);
+  return { set, run, end, S0 };
+}
+
+/* ---------- cinema: abertura de capítulo com letreiro; dentro do capítulo, o texto entra em cena ---------- */
+async function cinemaTurn(ov, chChanged, dir) {
+  const V = R.view;
+  const vis = () => { const vr = V.getBoundingClientRect(); return $$('p,h1,h2,h3,blockquote,.chead > *', R.c).filter(el => { const r = el.getBoundingClientRect(); return r.right > vr.left + 4 && r.left < vr.right - 4 && r.bottom > vr.top && r.top < vr.bottom; }).slice(0, 18); };
+  if (chChanged && dir > 0) {
+    const c = R.bk.chapters[R.ch], m = c.title.match(/^([IVXLC]+)\.?\s*(.*)$/), num = m ? m[1] : String(R.ch + 1), name = m ? m[2] : c.title;
+    const scr = document.createElement('div'); scr.className = 'cine';
+    scr.innerHTML = `<i class="bar t"></i><i class="bar b"></i><div class="cine-card"><span class="cn">Capítulo ${esc(num)}</span><span class="ct">${esc(name)}</span><span class="cb">${esc(book(R.bid).title)}</span></div><i class="sweep"></i><i class="grain"></i>`;
+    V.append(scr); ov.style.zIndex = 4; R.pageEl.style.opacity = 0;
+    const o = (el, k, opt) => el.animate(k, { fill: 'forwards', ...opt });
+    o(ov, [{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(1.04)' }], { duration: 500, easing: 'ease-in' });
+    o($('.bar.t', scr), [{ transform: 'translateY(-100%)' }, { transform: 'translateY(0)' }], { duration: 520, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    o($('.bar.b', scr), [{ transform: 'translateY(100%)' }, { transform: 'translateY(0)' }], { duration: 520, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    o(scr, [{ backgroundColor: 'rgba(15,13,12,0)' }, { backgroundColor: 'rgba(15,13,12,.985)' }], { duration: 450, easing: 'ease-out' });
+    const card = $('.cine-card', scr);
+    o(card, [{ opacity: 0, transform: 'scale(1.18)', filter: 'blur(8px)', letterSpacing: '.3em' }, { opacity: 1, transform: 'scale(1.02)', filter: 'blur(0)', letterSpacing: '.02em', offset: .45 }, { opacity: 1, transform: 'scale(1)', filter: 'blur(0)', letterSpacing: '0em', offset: .8 }, { opacity: 0, transform: 'scale(.97)', filter: 'blur(2px)', letterSpacing: '0em' }], { duration: 2300, delay: 250, easing: 'cubic-bezier(.3,.6,.3,1)' });
+    o($('.sweep', scr), [{ transform: 'translateX(-120%) skewX(-18deg)' }, { transform: 'translateX(220%) skewX(-18deg)' }], { duration: 1300, delay: 800, easing: 'ease-in-out' });
+    await new Promise(r => setTimeout(r, 2350));
+    R.pageEl.style.opacity = '';
+    o(scr, [{ backgroundColor: 'rgba(15,13,12,.985)' }, { backgroundColor: 'rgba(15,13,12,0)' }], { duration: 600, easing: 'ease-in-out' });
+    o($('.bar.t', scr), [{ transform: 'translateY(0)' }, { transform: 'translateY(-100%)' }], { duration: 700, delay: 150, easing: 'cubic-bezier(.6,0,.4,1)' });
+    o($('.bar.b', scr), [{ transform: 'translateY(0)' }, { transform: 'translateY(100%)' }], { duration: 700, delay: 150, easing: 'cubic-bezier(.6,0,.4,1)' });
+    const els = vis(); els.forEach((el, i) => el.animate([{ opacity: 0, transform: 'translateY(18px)', filter: 'blur(6px)' }, { opacity: 1, transform: 'none', filter: 'blur(0)' }], { duration: 900, delay: 250 + i * 110, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'backwards' }));
+    await new Promise(r => setTimeout(r, 700)); scr.remove();
+    return;
+  }
+  // dentro do capítulo: um corte rápido e o texto entra em cena, parágrafo a parágrafo
+  const fl = document.createElement('div'); fl.className = 'cine-flash'; V.append(fl);
+  ov.animate([{ opacity: 1, filter: 'blur(0)', transform: 'scale(1)' }, { opacity: 0, filter: 'blur(4px)', transform: `scale(1.03) translateX(${-dir * 10}px)` }], { duration: 300, easing: 'ease-in', fill: 'forwards' });
+  fl.animate([{ opacity: 0 }, { opacity: .5, offset: .4 }, { opacity: 0 }], { duration: 520, easing: 'ease-out' });
+  const els = vis(); const an = els.map((el, i) => el.animate([{ opacity: 0, transform: 'translateY(12px)', filter: 'blur(5px)' }, { opacity: 1, transform: 'none', filter: 'blur(0)' }], { duration: 650, delay: 140 + i * 70, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'backwards' }));
+  await Promise.all(an.map(a => a.finished).concat(new Promise(r => setTimeout(r, 520))));
+  fl.remove();
+}
+
+/* ---------- folhear com o dedo: arrastar o canto vira a página aos poucos ---------- */
+function bindCurlDrag() {
+  let st = null;
+  R.view.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse' || S.set.mode !== 'paged' || S.set.anim !== 'curl' || R.busy || R.drawing || R.auto || e.target.closest('mark,.bdg,button,a,.r-dtools')) return;
+    const r = R.view.getBoundingClientRect(), x = (e.clientX - r.left) / r.width;
+    const dir = x > .6 ? 1 : x < .4 ? -1 : 0; if (!dir) return;
+    st = { dir, x: e.clientX, y: e.clientY, id: e.pointerId, live: null, r };
+  });
+  R.view.addEventListener('pointermove', e => {
+    if (!st || e.pointerId !== st.id) return;
+    const dx = e.clientX - st.x;
+    if (!st.live) {
+      if (Math.abs(dx) < 14 || Math.abs(dx) < Math.abs(e.clientY - st.y) || !getSelection().isCollapsed) return;
+      if (Math.sign(-dx) !== st.dir) { st = null; return; }
+      st.live = beginDragTurn(st.dir); if (!st.live) { st = null; return; }
+      R.view.setPointerCapture?.(e.pointerId); getSelection().removeAllRanges();
+    }
+    const PW = st.live.PW, t = st.dir > 0 ? clamp(-dx / (PW * 1.6), 0, 1) : clamp(1 - dx / (PW * 1.6), 0, 1);
+    st.live.c.S0.t = t; st.live.c.set(t); st.vx = dx; st.last = e.clientX; st.lt = performance.now();
+  });
+  const up = async e => {
+    if (!st || (e && e.pointerId !== st.id)) return; const s0 = st; st = null; if (!s0.live) return;
+    R.dragTurned = true; setTimeout(() => R.dragTurned = false, 60);
+    const t = s0.live.c.S0.t, done = s0.dir > 0 ? t > .22 : t < .78;
+    await s0.live.c.run(t, s0.dir > 0 ? (done ? 1 : 0) : (done ? 0 : 1), 380);
+    s0.live.finish(done);
+  };
+  R.view.addEventListener('pointerup', up); R.view.addEventListener('pointercancel', up);
+}
+function beginDragTurn(dir) {
+  if (!R.bk || R.busy) return null;
+  let np = R.page + dir, nch = R.ch; const lastCh = R.bk.chapters.length - 1;
+  if (np < 0) { if (R.ch === 0) return null; nch--; } else if (np >= R.pages) { if (R.ch === lastCh) return null; nch++; }
+  hideSel();
+  const prev = { ch: R.ch, page: R.page };
+  const ov = R.pageEl.cloneNode(true); ov.removeAttribute('id'); ov.classList.add('r-ov'); $$('[id]', ov).forEach(x => x.removeAttribute('id')); R.view.append(ov);
+  if (nch !== R.ch) { render1(nch); setPage(dir > 0 ? 0 : R.pages - 1); } else setPage(np);
+  R.busy = true;
+  const c = curlSession(dir, ov);
+  return { c, PW: R.spread ? R.view.clientWidth / 2 : R.view.clientWidth, finish: done => {
+    c.end(); ov.remove();
+    if (!done) { if (prev.ch !== R.ch) render1(prev.ch); setPage(prev.page); }
+    R.busy = false; afterMove();
+  } };
 }
 function nudge(dir) { R.pageEl.animate([{ transform: 'translateX(0)' }, { transform: `translateX(${-dir * 14}px)` }, { transform: 'translateX(0)' }], { duration: 260 }); }
 
 function bindGestures() {
+  bindCurlDrag();
   let sx, sy, st, swiped = false;
-  R.view.addEventListener('pointerdown', e => { sx = e.clientX; sy = e.clientY; st = Date.now(); swiped = false; });
+  R.view.addEventListener('pointerdown', e => { if (R.drawing) { sx = null; return; } sx = e.clientX; sy = e.clientY; st = Date.now(); swiped = false; });
   R.view.addEventListener('pointerup', e => {
     if (sx == null || S.set.mode !== 'paged') return;
+    if (R.dragTurned || (R.busy && S.set.anim === 'curl')) { swiped = true; return; }
     const dx = e.clientX - sx, dy = e.clientY - sy;
     if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.3 && Date.now() - st < 700 && getSelection().isCollapsed) { swiped = true; turn(dx < 0 ? 1 : -1); }
   });
   R.view.addEventListener('click', e => {
+    if (R.drawing) return;
+    if (R.auto && !e.target.closest('#rautobar')) { autoPause(!R.auto.paused); return; }
     const chg = e.target.closest('[data-chg]'); if (chg) { const n = R.ch + +chg.dataset.chg; render1(n); toOffset(0); afterMove(); return; }
-    if (swiped) { swiped = false; return; }
+    if (swiped || R.dragTurned) { swiped = false; return; }
     const mk = e.target.closest('mark[data-m],.bdg'); if (mk && getSelection().isCollapsed) { const m = S.marks.find(x => x.id === mk.dataset.m); if (m && m.type === 'reaction' && !mk.classList.contains('veiled')) burst(Object.keys(m.reactions).find(k => m.reactions[k].length) || '❤️'); showMark(mk.dataset.m); return; }
     if (!getSelection().isCollapsed) return;
     const r = R.view.getBoundingClientRect(), x = (e.clientX - r.left) / r.width;
     if (S.set.mode === 'paged' && x < .28) turn(-1); else if (S.set.mode === 'paged' && x > .72) turn(1); else R.el.classList.toggle('chrome-off');
   });
   R.pageEl.addEventListener('scroll', () => { clearTimeout(R.st); R.st = setTimeout(() => S.set.mode === 'scroll' && afterMove(), 250); hideSel(); }, { passive: true });
+}
+
+/* ---------- pinça: abrir os dedos aumenta a letra, fechar diminui ---------- */
+function bindPinch() {
+  let d0 = 0, s0 = 0, cur = 0, tip;
+  const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  const preview = sz => {
+    tip ||= Object.assign(document.createElement('div'), { className: 'r-pinch' }); if (!tip.isConnected) R.view.append(tip);
+    tip.innerHTML = `<span style="font-size:${Math.round(sz * .9)}px">Aa</span><b>${sz}px</b>`;
+    R.c.style.transform = `scale(${(sz / S.set.size).toFixed(3)})`; R.c.style.transformOrigin = '50% 40%';
+  };
+  const done = () => {
+    if (!d0) return; d0 = 0; R.c.style.transform = ''; R.c.style.transformOrigin = '';
+    if (tip) { tip.classList.add('out'); setTimeout(() => tip?.remove(), 350); }
+    if (cur && cur !== S.set.size) { S.set.size = cur; save(); applySettings(); }
+  };
+  R.view.addEventListener('touchstart', e => { if (e.touches.length === 2 && !R.drawing) { d0 = dist(e.touches); s0 = S.set.size; cur = s0; hideSel(); tip?.classList.remove('out'); } }, { passive: true });
+  R.view.addEventListener('touchmove', e => {
+    if (!d0 || e.touches.length !== 2) return; e.preventDefault();
+    cur = clamp(Math.round(s0 * dist(e.touches) / d0), 14, 30); preview(cur);
+  }, { passive: false });
+  R.view.addEventListener('touchend', e => { if (e.touches.length < 2) done(); });
+  R.view.addEventListener('touchcancel', done);
+  // pinça no trackpad (ctrl + roda) e Ctrl/Cmd + / -
+  let wt;
+  R.view.addEventListener('wheel', e => {
+    if (!e.ctrlKey) return; e.preventDefault();
+    if (!d0) { d0 = 1; s0 = S.set.size; cur = s0; tip?.classList.remove('out'); }
+    cur = clamp(Math.round(cur - e.deltaY * .06 * (Math.abs(e.deltaY) < 10 ? 2 : .3)), 14, 30); preview(cur);
+    clearTimeout(wt); wt = setTimeout(done, 260);
+  }, { passive: false });
+}
+
+/* ---------- rolagem automática: contínua (devagar) ou por etapas (para, espera, sobe) ---------- */
+const AUTO = () => (S.set.auto ||= { mode: 'cont', speed: 3, every: 8 });
+// velocidade contínua 1..10 → pixels por segundo
+const autoPx = v => [0, 8, 12, 17, 23, 30, 38, 48, 60, 75, 95][v] || 23;
+function autoPanel() {
+  const a = AUTO();
+  const el = sheet(`<h3>Rolagem automática</h3>
+    <p class="small muted" style="margin:0 0 12px">${S.set.mode === 'paged' ? 'No modo páginas, as etapas viram a página sozinhas. A contínua passa para o modo rolagem.' : 'Toque na página para pausar.'}</p>
+    <div class="seg" data-ak="mode"><button data-v="cont" aria-pressed="${a.mode === 'cont'}">Contínua</button><button data-v="step" aria-pressed="${a.mode === 'step'}">Por etapas</button></div>
+    <div data-am="cont" ${a.mode === 'cont' ? '' : 'hidden'}><div class="optl"><span>Velocidade</span><span id="asv">${a.speed}</span></div><input type="range" id="asp" min="1" max="10" value="${a.speed}" aria-label="Velocidade"><div class="tiny muted rng"><span>Devagar</span><span>Rápida</span></div></div>
+    <div data-am="step" ${a.mode === 'step' ? '' : 'hidden'}><div class="optl"><span>Avança a cada</span><span id="aev">${a.every} s</span></div><input type="range" id="aep" min="3" max="60" value="${a.every}" aria-label="Segundos entre etapas"><div class="tiny muted rng"><span>3 s</span><span>1 min</span></div></div>
+    <button class="btn" id="ago" style="width:100%;margin-top:16px">${ic('play')} ${R.auto ? 'Continuar' : 'Começar'}</button>
+    ${R.auto ? '<button class="btn ghost" id="aoff" style="width:100%;margin-top:8px">Parar</button>' : ''}`);
+  el.addEventListener('click', e => {
+    const b = e.target.closest('[data-ak] button'); if (!b) return;
+    a.mode = b.dataset.v; $$('[data-ak] button', el).forEach(x => x.setAttribute('aria-pressed', x === b));
+    $$('[data-am]', el).forEach(x => x.hidden = x.dataset.am !== a.mode); save(); if (R.auto) autoStart();
+  });
+  $('#asp', el).oninput = e => { a.speed = +e.target.value; $('#asv', el).textContent = a.speed; save(); };
+  $('#aep', el).oninput = e => { a.every = +e.target.value; $('#aev', el).textContent = a.every + ' s'; save(); if (R.auto) autoStart(); };
+  $('#ago', el).onclick = () => { closeSheet(); autoStart(); };
+  $('#aoff', el)?.addEventListener('click', () => { closeSheet(); autoStop(); });
+}
+function autoStart() {
+  const a = AUTO(); autoStop(true);
+  if (a.mode === 'cont' && S.set.mode !== 'scroll') { S.set.mode = 'scroll'; save(); applySettings(); toast('Rolagem contínua: passei para o modo rolagem.'); }
+  R.auto = { mode: a.mode, paused: false, t: performance.now(), next: performance.now() + a.every * 1000, acc: 0 };
+  R.el.classList.add('autoing'); $('#rauto').setAttribute('aria-pressed', 'true'); $('#rauto').innerHTML = `${ic('pause')} <span>Pausar</span>`;
+  autoBar(); R.el.classList.add('chrome-off');
+  const pe = R.pageEl;
+  const loop = now => {
+    const A = R.auto; if (!A || !R.open) return;
+    const dt = Math.min(64, now - A.t); A.t = now;
+    if (!A.paused && !sheetEl) {
+      if (A.mode === 'cont') {
+        A.acc += autoPx(AUTO().speed) * dt / 1000; const px = Math.floor(A.acc);
+        if (px >= 1) { A.acc -= px; const before = pe.scrollTop; pe.scrollTop += px; if (pe.scrollTop === before && pe.scrollTop + pe.clientHeight >= pe.scrollHeight - 2) autoNextChapter(); }
+      } else if (now >= A.next) {
+        A.next = now + AUTO().every * 1000;
+        if (S.set.mode === 'paged') turn(1);
+        else { const lh = S.set.size * S.set.lh, h = Math.floor((pe.clientHeight - lh * 2) / lh) * lh; if (pe.scrollTop + pe.clientHeight >= pe.scrollHeight - 2) autoNextChapter(); else pe.scrollBy({ top: h, behavior: 'smooth' }); }
+      }
+      const bar = $('#rautobar i'); if (bar && A.mode === 'step') bar.style.transform = `scaleX(${1 - Math.max(0, A.next - now) / (AUTO().every * 1000)})`;
+    }
+    A.raf = requestAnimationFrame(loop);
+  };
+  R.auto.raf = requestAnimationFrame(loop);
+}
+function autoNextChapter() {
+  if (R.ch >= R.bk.chapters.length - 1) { autoStop(); toast('Fim do livro.'); return; }
+  render1(R.ch + 1); toOffset(0); afterMove();
+}
+function autoBar() {
+  $('#rautobar')?.remove(); const A = R.auto; if (!A) return;
+  const b = document.createElement('div'); b.id = 'rautobar'; b.className = 'r-autobar';
+  b.innerHTML = `<button data-ap aria-label="Pausar ou continuar">${ic(A.paused ? 'play' : 'pause')}</button><span>${A.mode === 'cont' ? 'Rolagem contínua' : `A cada ${AUTO().every} s`}</span>${A.mode === 'step' ? '<em><i></i></em>' : ''}<button data-am="-" aria-label="Mais devagar">−</button><button data-am="+" aria-label="Mais rápido">+</button><button data-ax aria-label="Parar">${ic('x')}</button>`;
+  R.view.append(b);
+  b.addEventListener('pointerdown', e => e.stopPropagation()); b.addEventListener('pointerup', e => e.stopPropagation());
+  b.onclick = e => {
+    e.stopPropagation(); const t = e.target.closest('button'); if (!t) return; const a = AUTO();
+    if ('ap' in t.dataset) autoPause(!R.auto.paused);
+    if ('ax' in t.dataset) autoStop();
+    if (t.dataset.am) { if (a.mode === 'cont') a.speed = clamp(a.speed + (t.dataset.am === '+' ? 1 : -1), 1, 10); else a.every = clamp(a.every + (t.dataset.am === '+' ? -1 : 1), 3, 60); save(); toast(a.mode === 'cont' ? `Velocidade ${a.speed}` : `A cada ${a.every} s`); if (R.auto) { R.auto.next = performance.now() + a.every * 1000; autoBar(); } }
+  };
+}
+function autoPause(p) { if (!R.auto) return; R.auto.paused = p; if (!p) R.auto.next = performance.now() + AUTO().every * 1000; R.el.classList.toggle('autopaused', p); autoBar(); }
+function autoStop(quiet) {
+  if (!R.auto) return; cancelAnimationFrame(R.auto.raf); R.auto = null;
+  R.el?.classList.remove('autoing', 'autopaused'); $('#rautobar')?.remove();
+  const b = $('#rauto'); if (b) { b.setAttribute('aria-pressed', 'false'); b.innerHTML = `${ic('play')} <span>Auto</span>`; }
+  if (!quiet) R.el?.classList.remove('chrome-off');
 }
 
 /* ---------- seleção de trecho: destacar, comentar, atenção, reagir ---------- */
@@ -907,7 +1391,7 @@ function showSel(r) {
   if (!selMenu) {
     selMenu = document.createElement('div'); selMenu.id = 'selmenu';
     selMenu.innerHTML = Object.entries(HL).map(([k, v]) => `<button class="dot" data-hl="${k}" style="--d:${v}" aria-label="Destacar em ${k}"></button>`).join('') +
-      `<span class="sep"></span><button data-a="comment">${ic('pen')}Comentar</button><button data-a="attention">${ic('alert')}Atenção</button><button data-a="react">${ic('heart')}Reagir</button><button data-a="pencil">${ic('pencil')}Lápis</button><button data-a="video">${ic('play')}Vídeo</button><button data-a="look">${ic('search')}Pesquisar</button><button data-a="copy">${ic('copy')}Copiar</button>`;
+      `<span class="sep"></span><button data-a="comment">${ic('pen')}Comentar</button><button data-a="attention">${ic('alert')}Atenção</button><button data-a="react">${ic('heart')}Reagir</button><button data-a="pencil">${ic('pencil')}Lápis</button><button data-a="video">${ic('play')}Vídeo</button><button data-a="share">${ic('share')}Compartilhar</button><button data-a="look">${ic('search')}Pesquisar</button><button data-a="copy">${ic('copy')}Copiar</button>`;
     selMenu.addEventListener('pointerdown', e => e.preventDefault());
     selMenu.addEventListener('click', onSelAction);
   }
@@ -929,11 +1413,14 @@ function onSelAction(e) {
   if (t.dataset.hl) { addMark({ type: 'highlight', color: HL[t.dataset.hl] }); toast('Trecho destacado. O grupo vê sua marca aqui.'); return; }
   const a = t.dataset.a;
   if (a === 'copy') { navigator.clipboard?.writeText(`"${R.sel.quote}" (${book(R.bid).title}, ${book(R.bid).author})`).then(() => toast('Trecho copiado.'), () => toast('Não deu para copiar.')); hideSel(); return; }
-  if (a === 'react') { selMenu.innerHTML = REACTS.map(r => `<button class="emo" data-emo="${r}" aria-label="Reagir com ${r}">${r}</button>`).join(''); selMenu.dataset.emo = 1; return; }
+  if (a === 'react') { selMenu.innerHTML = REACTS.map((r, i) => `<button class="emo" data-emo="${r}" aria-label="Reagir com ${r}" style="animation-delay:${i * 30}ms">${r}</button>`).join('') + `<button class="emo more" data-a="emomore" aria-label="Mais emojis">${ic('plus')}</button>`; selMenu.dataset.emo = 1; return; }
+  if (a === 'emomore') { const sel = R.sel; selMenu.remove(); selMenu = null; emojiPicker(e => { R.sel = sel; addMark({ type: 'reaction', reactions: { [e]: [S.me] } }); burst(e); toast(`Reação ${e} deixada no trecho.`); }); return; }
   if (t.dataset.emo) { addMark({ type: 'reaction', reactions: { [t.dataset.emo]: [S.me] } }); selMenu.remove(); selMenu = null; burst(t.dataset.emo); toast(`Reação ${t.dataset.emo} deixada no trecho.`); return; }
-  if (a === 'pencil') { selMenu.innerHTML = `<button data-pen="underline"><span class="pen-u">Sublinhar</span></button><button data-pen="strike"><span class="pen-s">Riscar</span></button>`; selMenu.dataset.pen = 1; return; }
+  if (a === 'pencil') { selMenu.innerHTML = `<button data-pen="underline"><span class="pen-u">Sublinhar</span></button><button data-pen="strike"><span class="pen-s">Riscar</span></button><button data-a="freehand">${ic('pencil')}À mão livre</button>`; selMenu.dataset.pen = 1; return; }
   if (t.dataset.pen) { addMark({ type: t.dataset.pen }); selMenu.remove(); selMenu = null; toast(t.dataset.pen === 'strike' ? 'Trecho riscado a lápis.' : 'Trecho sublinhado a lápis.'); return; }
   if (a === 'look') { lookup(R.sel.quote); return; }
+  if (a === 'share') { const q = R.sel.quote, pos = R.bk.chapters[R.ch].start + R.sel.a; hideSel(); getSelection().removeAllRanges(); shareQuote(q, R.bid, pos); return; }
+  if (a === 'freehand') { selMenu.remove(); selMenu = null; drawMode(true); return; }
   composer(a === 'video' ? 'comment' : a, a === 'video');
 }
 const VHOSTS = /(^|\.)(youtube\.com|youtu\.be|instagram\.com|tiktok\.com|vimeo\.com)$/i;
@@ -968,13 +1455,24 @@ function composer(type, video) {
 }
 
 /* ---------- folhas do leitor ---------- */
+/* livro visto de cima, com as fitas dos marcadores saindo entre as folhas */
+const BMC = ['#C85A32', '#3C5A6E', '#4E6E58', '#b5832c', '#8a4f7d', '#2f7f86'];
+function bmBook(b, bms) {
+  const total = R.bk.total || b.meta?.total || 1, here = (R.bk.chapters[R.ch].start + (R.anchor ?? 0)) / total;
+  const flags = bms.map((x, i) => `<button class="bmflag" data-bm="${x.id}" style="--x:${(x.pos / total * 100).toFixed(2)}%;--k:${BMC[i % BMC.length]};--d:${i * 70}ms;--h:${28 + (i % 3) * 9}px" aria-label="Marcador em ${esc(chapLabel(b, x.pos))}"><i></i><span>${i + 1}</span></button>`).join('');
+  return `<div class="bmbook" aria-label="Seu livro com ${bms.length} marcadores">
+    <div class="bb-flags">${flags}</div>
+    <div class="bb-body"><span class="bb-cv l"></span><span class="bb-pages"><span class="bb-read" style="width:${(here * 100).toFixed(2)}%"></span></span><span class="bb-cv r"></span></div>
+    <div class="bb-foot"><span class="bb-here" style="--x:${(here * 100).toFixed(2)}%">você</span><span>Início</span><span class="tiny">${esc(b.title)}</span><span>Fim</span></div>
+  </div>`;
+}
 function showToc() {
   const b = book(R.bid);
   const at = {}; S.members.filter(m => m.id !== S.me).forEach(m => { const c = chapAt(b, prog(m.id, b.id).pos || 0); (at[c] ||= []).push(m); });
   const cnt = {}; S.marks.filter(m => m.bookId === R.bid && !isSpoiler(m)).forEach(m => cnt[m.ch] = (cnt[m.ch] || 0) + 1);
   const bms = S.bm.filter(x => x.bookId === R.bid).sort((x, y) => x.pos - y.pos);
   const s = sheet(`<div class="seg" style="margin:0 0 12px"><button data-tt="c" aria-pressed="true">Capítulos</button><button data-tt="m" aria-pressed="false">Marcadores${bms.length ? ` (${bms.length})` : ''}</button></div>
-  <div data-pane="m" hidden>${bms.length ? `<div class="toc">${bms.map(x => `<a href="#" data-bm="${x.id}"><span class="n bmn">${ic('bm')}</span><span class="t">${esc(chapLabel(book(R.bid), x.pos))}<span class="tiny muted" style="display:block">“${esc((x.snip || '').slice(0, 70))}…” · ${ago(x.at)}</span></span><button class="ib sm" data-bmx="${x.id}" aria-label="Remover marcador">${ic('x')}</button></a>`).join('')}</div>` : `<p class="muted">Nenhum marcador ainda. Toque no ${ic('bm').replace('<svg', '<svg style="width:16px;height:16px;vertical-align:-3px"')} no alto do leitor para marcar a página.</p>`}</div>
+  <div data-pane="m" hidden>${bmBook(b, bms)}${bms.length ? `<div class="toc">${bms.map(x => `<a href="#" data-bm="${x.id}"><span class="n bmn">${ic('bm')}</span><span class="t">${esc(chapLabel(book(R.bid), x.pos))}<span class="tiny muted" style="display:block">“${esc((x.snip || '').slice(0, 70))}…” · ${ago(x.at)}</span></span><button class="ib sm" data-bmx="${x.id}" aria-label="Remover marcador">${ic('x')}</button></a>`).join('')}</div>` : `<p class="muted">Nenhum marcador ainda. Toque no ${ic('bm').replace('<svg', '<svg style="width:16px;height:16px;vertical-align:-3px"')} no alto do leitor para marcar a página.</p>`}</div>
   <div data-pane="c"><p class="small muted" style="margin:0 0 6px">Os rostos mostram onde cada membro está.</p><div class="toc">${R.bk.chapters.map((c, i) => `<a href="#" data-ch="${i}" class="${i === R.ch ? 'cur' : ''}"><span class="n">${i + 1}</span><span class="t">${esc(c.title.replace(/^[IVXLC]+\.\s*/, ''))}${cnt[i] ? ` <span class="tiny muted">· ${cnt[i]} ${cnt[i] > 1 ? 'notas' : 'nota'}</span>` : ''}</span><span class="avs">${(at[i] || []).slice(0, 3).map(m => av(m, 'sm')).join('')}</span></a>`).join('')}</div></div>`);
   s.querySelector('.cur')?.scrollIntoView({ block: 'center' });
   s.addEventListener('click', e => {
@@ -989,7 +1487,7 @@ function showChapterNotes() {
     ${list.map(actCard).join('') || '<p class="muted">Ninguém marcou este capítulo ainda. Selecione um trecho para ser a primeira pessoa.</p>'}`);
   s.addEventListener('click', e => {
     const t = e.target.closest('[data-open],[data-goto],[data-unveil]'); if (!t) return;
-    if (t.dataset.unveil) { t.closest('.veil').classList.remove('veil'); t.closest('.vmsg').remove(); return; }
+    if (t.dataset.unveil) { const m = S.marks.find(x => x.id === t.dataset.unveil); m._seen = true; t.closest('.post').outerHTML = actCard(m); return; }
     const id = t.dataset.open || t.dataset.goto; const m = S.marks.find(x => x.id === id);
     if (t.dataset.goto) { closeSheet(); m._seen = true; R.rerender(); toOffset(m.start); afterMove(); const k = $(`mark[data-m="${id}"]`, R.c); k?.classList.add('flash'); } else showMark(id);
   });
@@ -1011,6 +1509,8 @@ function showSettings() {
     <div class="optl"><span>Brilho</span><span id="brv">${s.bright}%</span></div><input type="range" id="br" min="35" max="100" value="${s.bright}" aria-label="Brilho">
     <div class="optl">Modo de leitura</div>${seg('mode', [['paged', 'Páginas'], ['scroll', 'Rolagem']])}
     <div class="optl">Virada de página</div><div class="seg seg3" data-k="anim">${[['curl', 'Folhear'], ['slide', 'Deslizar'], ['cinema', 'Cinema'], ['zoom', 'Zoom'], ['fade', 'Esmaecer'], ['none', 'Nenhuma']].map(([v, l]) => `<button data-v="${v}" aria-pressed="${s.anim === v}">${l}</button>`).join('')}</div>
+    <div class="toggle" style="margin-top:12px;background:var(--bg)"><span>Duas páginas no tablet deitado</span><input type="checkbox" class="sw" id="spr" ${s.spread !== false ? 'checked' : ''}></div>
+    <button class="btn ghost" id="sauto" style="width:100%;margin-top:12px">${ic('play')} Rolagem automática</button>
     <div class="optl">Avisos</div>${prefToggles()}
     <div class="toggle" style="margin-top:16px;background:var(--bg)"><span>Mostrar marcações à frente de mim</span><input type="checkbox" class="sw" id="sp" ${S.spoil ? 'checked' : ''}></div>`);
   el.addEventListener('click', e => {
@@ -1021,25 +1521,47 @@ function showSettings() {
   $('#sz', el).oninput = e => { s.size = +e.target.value; $('#szv', el).textContent = s.size + 'px'; save(); applySettings(); };
   $('#br', el).oninput = e => { s.bright = +e.target.value; $('#brv', el).textContent = s.bright + '%'; $('#rdim').style.opacity = (100 - s.bright) / 100 * .7; save(); };
   $('#sp', el).onchange = e => { S.spoil = e.target.checked; save(); R.rerender(); };
+  $('#spr', el).onchange = e => { s.spread = e.target.checked; save(); applySettings(); };
+  $('#sauto', el).onclick = () => { closeSheet(); setTimeout(autoPanel, 260); };
   bindPrefs(el);
 }
 
 /* ---------- efeitos: chuva de reações ---------- */
 function burst(emo) {
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches, W = innerWidth, H = innerHeight;
   const box = document.createElement('div'); box.className = 'burst'; box.setAttribute('aria-hidden', 'true');
-  const n = reduce ? 1 : 28, W = innerWidth, H = innerHeight;
-  for (let i = 0; i < n; i++) {
-    const e = document.createElement('span'); e.textContent = emo;
-    const size = reduce ? 90 : 26 + Math.random() * 42; e.style.fontSize = size + 'px';
-    e.style.left = (reduce ? W / 2 - size / 2 : Math.random() * (W - size)) + 'px'; e.style.top = H + 'px';
-    box.append(e);
-    const dx = (Math.random() - .5) * 140, rot = (Math.random() - .5) * 70, up = H * (.55 + Math.random() * .5);
-    e.animate(reduce ? [{ transform: `translateY(${-H / 2}px) scale(.6)`, opacity: 0 }, { transform: `translateY(${-H / 2}px) scale(1)`, opacity: 1, offset: .3 }, { transform: `translateY(${-H / 2}px) scale(1)`, opacity: 0 }]
-      : [{ transform: 'translate(0,0) rotate(0) scale(.6)', opacity: 0 }, { opacity: 1, offset: .12 }, { transform: `translate(${dx}px,${-up}px) rotate(${rot}deg) scale(1)`, opacity: 1, offset: .75 }, { transform: `translate(${dx * 1.3}px,${-up - 80}px) rotate(${rot * 1.4}deg) scale(1.05)`, opacity: 0 }],
-      { duration: reduce ? 1100 : 1500 + Math.random() * 900, delay: reduce ? 0 : Math.random() * 450, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'both' });
+  const mk = (cls, size) => { const e = document.createElement('span'); e.className = cls; e.textContent = emo; e.style.fontSize = size + 'px'; box.append(e); return e; };
+  document.body.append(box);
+  // fundo: chuva lenta de emojis, em camadas (os de trás menores, desfocados e mais lentos)
+  if (!reduce) for (let i = 0; i < 26; i++) {
+    const depth = Math.random(), size = 18 + depth * 34, e = mk('rain', size);
+    e.style.left = Math.random() * (W - size) + 'px'; e.style.top = -size - 10 + 'px';
+    e.style.filter = `blur(${(1 - depth) * 2.2}px)`; e.style.opacity = .35 + depth * .55; e.style.zIndex = Math.round(depth * 10);
+    const sway = (Math.random() - .5) * 90, fall = H + size * 2, dur = 2600 + (1 - depth) * 2200 + Math.random() * 600, rot = (Math.random() - .5) * 120;
+    e.animate([{ transform: 'translate(0,0) rotate(0)' }, { transform: `translate(${sway}px,${fall * .35}px) rotate(${rot * .4}deg)`, offset: .33 }, { transform: `translate(${-sway * .6}px,${fall * .7}px) rotate(${rot * .8}deg)`, offset: .66 }, { transform: `translate(${sway * .3}px,${fall}px) rotate(${rot}deg)` }],
+      { duration: dur, delay: 250 + Math.random() * 900, easing: 'cubic-bezier(.35,.1,.55,.9)', fill: 'both' });
   }
-  document.body.append(box); setTimeout(() => box.remove(), 3000);
+  // anel de impacto
+  const ring = document.createElement('i'); ring.className = 'ring'; box.append(ring);
+  ring.animate([{ transform: 'translate(-50%,-50%) scale(.2)', opacity: .9 }, { transform: 'translate(-50%,-50%) scale(3.2)', opacity: 0 }], { duration: 900, delay: 180, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'both' });
+  // brilhos
+  if (!reduce) for (let i = 0; i < 10; i++) {
+    const sp = document.createElement('i'); sp.className = 'spark'; box.append(sp);
+    const a = i / 10 * Math.PI * 2 + Math.random() * .4, d = 120 + Math.random() * 90;
+    sp.animate([{ transform: 'translate(-50%,-50%) scale(0)', opacity: 1 }, { transform: `translate(calc(-50% + ${Math.cos(a) * d}px),calc(-50% + ${Math.sin(a) * d}px)) scale(1)`, opacity: 1, offset: .6 }, { transform: `translate(calc(-50% + ${Math.cos(a) * d * 1.25}px),calc(-50% + ${Math.sin(a) * d * 1.25}px)) scale(0)`, opacity: 0 }], { duration: 800, delay: 220, easing: 'ease-out', fill: 'both' });
+  }
+  // o emoji principal: surge, pula, balança e vem para a frente (passa pela câmera)
+  const hero = mk('hero', 120);
+  hero.animate(reduce ? [{ opacity: 0, transform: 'translate(-50%,-50%) scale(.8)' }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1)', offset: .2 }, { opacity: 1, offset: .8 }, { opacity: 0 }]
+    : [{ transform: 'translate(-50%,-50%) scale(.1) rotate(-25deg)', opacity: 0, filter: 'blur(0)' },
+       { transform: 'translate(-50%,-50%) scale(1.35) rotate(8deg)', opacity: 1, offset: .16 },
+       { transform: 'translate(-50%,-50%) scale(.95) rotate(-6deg)', offset: .26 },
+       { transform: 'translate(-50%,-50%) scale(1.12) rotate(4deg)', offset: .36 },
+       { transform: 'translate(-50%,-50%) scale(1.04) rotate(-3deg)', offset: .5 },
+       { transform: 'translate(-50%,-50%) scale(1.08) rotate(0deg)', opacity: 1, filter: 'blur(0)', offset: .66 },
+       { transform: 'translate(-50%,-50%) scale(5.5) rotate(0deg)', opacity: 0, filter: 'blur(6px)' }],
+    { duration: reduce ? 1200 : 2100, easing: 'cubic-bezier(.3,.6,.3,1)', fill: 'both' });
+  setTimeout(() => box.remove(), reduce ? 1400 : 5600);
 }
 function confetti() {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -1060,16 +1582,32 @@ function lookup(q) {
   q = q.replace(/[“”"«»]/g, '').replace(/^[\s.,;:!?¿¡—–-]+|[\s.,;:!?¿¡—–-]+$/g, '').slice(0, 200);
   hideSel();
   const e = encodeURIComponent(q), few = q.split(/\s+/).length <= 3, slug = encodeURIComponent(q.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, '-'));
+  // trecho curto para a busca de frase exata: as 12 primeiras palavras funcionam melhor que a frase inteira
+  const qs = q.split(/\s+/).slice(0, 12).join(' '), qe = encodeURIComponent(qs);
+  const bt = book(R.open ? R.bid : S.monthBook) || {}, bk = encodeURIComponent(`${bt.title || ''} ${bt.author || ''}`.trim());
   const L = (href, name, sub, icn) => `<a class="look" href="${href}" target="_blank" rel="noopener noreferrer"><span class="li">${icn}</span><span><b>${name}</b><span class="tiny muted">${sub}</span></span></a>`;
   sheet(`<h3>Pesquisar</h3><blockquote class="quote" style="margin:8px 0 14px">${esc(q)}</blockquote>
     ${few ? `<div class="optl">Dicionário</div><div class="looks">
       ${L(`https://www.dicio.com.br/${slug}/`, 'Dicio', 'significado e sinônimos', 'Aa')}
       ${L(`https://dicionario.priberam.org/${encodeURIComponent(q.toLowerCase())}`, 'Priberam', 'dicionário da língua', 'Pb')}
       ${L(`https://pt.wiktionary.org/wiki/${encodeURIComponent(q.toLowerCase())}`, 'Wikcionário', 'origem da palavra', 'W')}</div>` : ''}
+    ${!few ? `<div class="optl">Citação em sites de livros</div><div class="looks">
+      ${L(`https://www.goodreads.com/quotes/search?q=${qe}`, 'Goodreads', 'citações de leitores', 'g')}
+      ${L(`https://www.google.com/search?q=${encodeURIComponent(`site:skoob.com.br "${qs}"`)}`, 'Skoob', 'leitores brasileiros', 'S')}
+      ${L(`https://www.pensador.com/busca.php?q=${qe}`, 'Pensador', 'frases e citações', '❝')}
+      ${L(`https://pt.wikiquote.org/w/index.php?search=${qe}`, 'Wikiquote', 'citações comentadas', 'W')}
+      ${L(`https://www.google.com/search?tbm=bks&q=${encodeURIComponent(`"${qs}"`)}`, 'Google Livros', 'onde o trecho aparece', '▤')}
+      ${L(`https://www.google.com/search?q=${encodeURIComponent(`"${qs}"`)}`, 'Frase exata na web', 'quem já citou', '“”')}</div>` : ''}
+    <div class="optl">Sobre o livro</div><div class="looks">
+      ${L(`https://www.goodreads.com/search?q=${bk}`, 'Goodreads', 'notas e resenhas', 'g')}
+      ${L(`https://www.google.com/search?q=${encodeURIComponent(`site:skoob.com.br ${bt.title} ${bt.author}`)}`, 'Skoob', 'resenhas em português', 'S')}
+      ${L(`https://openlibrary.org/search?q=${bk}`, 'Open Library', 'edições e capas', 'OL')}
+      ${L(`https://www.gutenberg.org/ebooks/search/?query=${bk}`, 'Project Gutenberg', 'domínio público', 'PG')}</div>
     <div class="optl">Saber mais</div><div class="looks">
       ${L(`https://pt.wikipedia.org/w/index.php?search=${e}`, 'Wikipédia', 'enciclopédia', 'W')}
       ${L(`https://translate.google.com/?sl=pt&tl=en&text=${e}&op=translate`, 'Tradutor', 'Google Tradutor', '文')}
-      ${L(`https://www.google.com/search?q=${e}`, 'Pesquisar na web', 'Google', 'G')}</div>
+      ${L(`https://www.google.com/search?q=${e}`, 'Pesquisar na web', 'Google', 'G')}
+      ${L(`https://www.google.com/maps/search/${e}`, 'Google Maps', 'lugares citados', '⌖')}</div>
     <div class="optl">Imagens</div><div class="looks">
       ${L(`https://www.google.com/search?tbm=isch&q=${e}`, 'Google Imagens', 'fotos e ilustrações', '▦')}
       ${L(`https://br.pinterest.com/search/pins/?q=${e}`, 'Pinterest', 'referências visuais', 'P')}</div>
@@ -1078,12 +1616,13 @@ function lookup(q) {
 
 /* ---------- abrir o livro (capa cresce e abre) ---------- */
 async function openBookAnim(from) {
-  const b = book(S.monthBook), img = from?.tagName === 'IMG' ? from : from?.querySelector?.('img');
-  const r = img?.getBoundingClientRect();
+  const b = book(S.monthBook), cv = from?.classList?.contains('cover') ? from : from?.querySelector?.('.cover') || from?.closest?.('.cover');
+  const r = cv?.getBoundingClientRect();
   if (!r || !r.width || matchMedia('(prefers-reduced-motion: reduce)').matches || !Element.prototype.animate) return openReader(b.id);
   const bg = { light: '#fbf7f0', sepia: '#f1e4cc', dark: '#1b1917', forest: '#e8efe6' }[S.set.theme] || '#fbf7f0';
   const ov = document.createElement('div'); ov.className = 'bookfly'; ov.setAttribute('aria-hidden', 'true');
-  ov.innerHTML = `<div class="bf-page" style="background:${bg}"><i></i><i></i><i></i><i></i><i></i></div><div class="bf-cover"><img src="${esc(img.currentSrc || img.src)}" alt=""></div>`;
+  ov.innerHTML = `<div class="bf-page" style="background:${bg}"><i></i><i></i><i></i><i></i><i></i></div><div class="bf-cover"></div>`;
+  const cl = cv.cloneNode(true); cl.style.cssText = `width:${r.width}px;height:${r.height}px;font-size:${getComputedStyle(cv).fontSize};margin:0`; $('.bf-cover', ov).append(cl);
   Object.assign(ov.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
   document.body.append(ov);
   const W = innerWidth, H = innerHeight, s = Math.min(W * .7 / r.width, H * .62 / r.height);
@@ -1105,6 +1644,153 @@ function readStats(bid) {
   const mine = S.marks.filter(m => m.bookId === bid && m.userId === S.me);
   return { b, p, mins: ms / 60000 || (b.meta ? b.meta.total * p.pct / 100 / CPM : 0), days: Math.max(1, Math.round(((p.done || Date.now()) - first) / 864e5)), marks: mine.length, comments: mine.filter(m => m.text).length };
 }
+/* ---------- compartilhar como imagem ---------- */
+async function drawCover(x, b, cx, cy, cw, ch) {
+  x.save(); x.shadowColor = 'rgba(40,25,10,.35)'; x.shadowBlur = cw * .12; x.shadowOffsetY = cw * .06; x.fillStyle = b.color || '#3C5A6E'; x.fillRect(cx, cy, cw, ch); x.restore();
+  const cv = b.coverImg ? await loadImg(b.coverImg) : null;
+  x.save(); x.beginPath(); x.rect(cx, cy, cw, ch); x.clip();
+  if (cv) { const r = Math.max(cw / cv.width, ch / cv.height), w = cv.width * r, h = cv.height * r; x.drawImage(cv, cx + (cw - w) / 2, cy + (ch - h) / 2, w, h); }
+  else { // capa de tecido com título, como na estante
+    const g = x.createLinearGradient(cx, cy, cx + cw, cy + ch); g.addColorStop(0, 'rgba(255,255,255,.10)'); g.addColorStop(1, 'rgba(0,0,0,.22)'); x.fillStyle = g; x.fillRect(cx, cy, cw, ch);
+    const m = cw * .08; x.strokeStyle = 'rgba(245,225,190,.55)'; x.lineWidth = Math.max(1.5, cw * .006); x.strokeRect(cx + m, cy + m, cw - 2 * m, ch - 2 * m);
+    x.fillStyle = '#f3e3c3'; x.textAlign = 'center';
+    x.font = `500 ${Math.round(cw * .055)}px Inter`; x.fillText(b.author.toUpperCase(), cx + cw / 2, cy + ch * .22, cw - 4 * m);
+    x.font = `${Math.round(cw * .07)}px serif`; x.fillText('✦', cx + cw / 2, cy + ch * .33);
+    let fs = Math.round(cw * .13); x.font = `700 ${fs}px "Playfair Display"`;
+    const lines = wrapText(x, b.title, cw - 3 * m); while (lines.length > 4 && fs > 18) { fs -= 2; x.font = `700 ${fs}px "Playfair Display"`; lines.splice(0, lines.length, ...wrapText(x, b.title, cw - 3 * m)); }
+    lines.forEach((l, i) => x.fillText(l, cx + cw / 2, cy + ch * .45 + i * fs * 1.15));
+    if (b.year) { x.font = `500 ${Math.round(cw * .05)}px Inter`; x.fillText(String(b.year), cx + cw / 2, cy + ch - m * 1.8); }
+    x.textAlign = 'left';
+  }
+  x.fillStyle = 'rgba(0,0,0,.18)'; x.fillRect(cx, cy, Math.max(3, cw * .024), ch); x.restore();
+}
+function wrapText(x, text, maxW) {
+  const out = []; for (const para of String(text).split('\n')) {
+    let line = ''; for (const w of para.split(/\s+/)) { const t = line ? line + ' ' + w : w; if (x.measureText(t).width > maxW && line) { out.push(line); line = w; } else line = t; }
+    out.push(line);
+  }
+  return out;
+}
+async function drawAvatar(x, m, cx, cy, r) {
+  x.save(); x.beginPath(); x.arc(cx, cy, r, 0, 7); x.closePath(); x.fillStyle = m.color || '#3C5A6E'; x.fill(); x.clip();
+  const im = m.img ? await loadImg(m.img) : null;
+  if (im) { const s2 = Math.max(2 * r / im.width, 2 * r / im.height); x.drawImage(im, cx - im.width * s2 / 2, cy - im.height * s2 / 2, im.width * s2, im.height * s2); }
+  else { x.fillStyle = '#fff'; x.font = `700 ${Math.round(r)}px Inter`; x.textAlign = 'center'; x.fillText((m.name[0] || '?').toUpperCase(), cx, cy + r * .36); x.textAlign = 'left'; }
+  x.restore();
+}
+const SHARE_FMT = { post: [1080, 1350], story: [1080, 1920] };
+// cartão de citação. o = { quote, b, pos, who?, kind, text?, emojis?, ink?, color? }
+async function quoteCard(o, fmt = 'post') {
+  try { await Promise.all(['700 64px "Playfair Display"', 'italic 400 50px Literata', '400 50px Literata', '600 56px Caveat', '500 30px Inter', '700 30px Inter'].map(f => document.fonts.load(f))); } catch { }
+  const [W, H] = SHARE_FMT[fmt], c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
+  const acc = { attention: '#d4562a', comment: '#3C5A6E', reaction: '#b5832c', highlight: o.color || '#C85A32', draw: '#4E6E58', underline: '#6f655a', strike: '#6f655a' }[o.kind] || '#C85A32';
+  x.fillStyle = '#F5EFE6'; x.fillRect(0, 0, W, H);
+  // papel: leve textura de linhas
+  x.fillStyle = 'rgba(38,35,32,.035)'; for (let y = 0; y < H; y += 6) x.fillRect(0, y, W, 1);
+  x.fillStyle = acc; x.globalAlpha = .9; x.beginPath(); x.arc(W + 40, -40, 300, 0, 7); x.fill(); x.globalAlpha = 1;
+  const top = fmt === 'story' ? 200 : 90;
+  // marca do clube
+  x.fillStyle = '#262320'; x.font = '700 30px Inter'; x.fillText('Clube do Livro', 80, top);
+  x.fillStyle = '#6b5f52'; x.font = '500 24px Inter'; x.fillText(o.b.month || 'leitura do clube', 80, top + 36);
+  const fy = H - (fmt === 'story' ? 420 : 300);
+  // 1) medir: escolhe o tamanho da citação e calcula a altura de cada bloco, para centralizar tudo
+  const quote = `${o.quote}`.trim();
+  x.font = '500 32px Inter'; const tl = o.text ? wrapText(x, o.text, W - 260).slice(0, fmt === 'story' ? 7 : 4) : [], bh = tl.length * 44 + 48;
+  let inkH = 0, inkSc = 1, ib = null;
+  if (o.ink?.length) { const all = o.ink.flatMap(st => st.v || st.pts), xs = all.map(q => q[0]), ys = all.map(q => q[1]); ib = [Math.min(...xs), Math.min(...ys)]; const w = Math.max(1, Math.max(...xs) - ib[0]), h = Math.max(1, Math.max(...ys) - ib[1]); inkSc = Math.min((W - 200) / w, 140 / h); inkH = h * inkSc + 30; }
+  const fixed = (o.who ? 110 : 0) + (o.kind === 'attention' ? 96 : 0) + (tl.length ? bh + 30 : 0) + (o.emojis?.length ? 110 : 0) + inkH;
+  const avail = fy - 80 - (top + 90), qArea = Math.max(200, avail - fixed - 60);
+  let fs = 66, lines;
+  for (; fs >= 28; fs -= 2) { x.font = `italic 400 ${fs}px Literata, Georgia, serif`; lines = wrapText(x, quote, W - 200); if (lines.length * fs * 1.42 + 40 <= qArea) break; }
+  const maxL = Math.max(1, Math.floor((qArea - 40) / (fs * 1.42))); if (lines.length > maxL) { lines = lines.slice(0, maxL); lines[maxL - 1] = lines[maxL - 1].replace(/\s*\S*$/, '') + '…'; }
+  const qH = 40 + lines.length * fs * 1.42;
+  let y = top + 90 + Math.max(0, (avail - fixed - qH) / 2);
+  // 2) desenhar
+  if (o.who) {
+    await drawAvatar(x, o.who, 120, y + 40, 40);
+    x.fillStyle = '#262320'; x.font = '700 34px Inter'; x.fillText(o.who.name, 180, y + 32);
+    x.fillStyle = '#6b5f52'; x.font = '500 26px Inter'; x.fillText({ attention: 'pede atenção neste trecho', comment: 'comentou este trecho', reaction: 'reagiu a este trecho', highlight: 'destacou este trecho', draw: 'desenhou neste trecho', underline: 'sublinhou este trecho', strike: 'riscou este trecho' }[o.kind] || 'separou este trecho', 180, y + 68);
+    y += 110;
+  }
+  if (o.kind === 'attention') {
+    x.fillStyle = '#d4562a'; x.beginPath(); x.roundRect ? x.roundRect(80, y, 300, 60, 30) : x.rect(80, y, 300, 60); x.fill();
+    x.fillStyle = '#fff'; x.font = '800 28px Inter'; x.fillText('⚠  ATENÇÃO', 112, y + 40); y += 96;
+  }
+  x.fillStyle = acc; x.globalAlpha = .22; x.font = '700 220px "Playfair Display", Georgia'; x.fillText('“', 64, y + 150); x.globalAlpha = 1;
+  y += 40 + fs;
+  x.font = `italic 400 ${fs}px Literata, Georgia, serif`;
+  lines.forEach((l, i) => {
+    const ly = y + i * fs * 1.42;
+    if (o.kind === 'highlight') { x.fillStyle = (o.color || '#f6d77a') + '66'; x.fillRect(96, ly - fs * .82, x.measureText(l).width + 8, fs * 1.08); }
+    x.fillStyle = '#262320'; x.fillText(l, 100, ly);
+    if (o.kind === 'underline' || o.kind === 'strike') { x.strokeStyle = '#6f655a'; x.lineWidth = 3; x.beginPath(); const yy = o.kind === 'strike' ? ly - fs * .3 : ly + 8; x.moveTo(100, yy); for (let k = 0; k <= 20; k++) x.lineTo(100 + x.measureText(l).width * k / 20, yy + Math.sin(k * 1.7) * 1.5); x.stroke(); }
+  });
+  y += (lines.length - 1) * fs * 1.42 + fs * .6 + 10;
+  if (ib) {
+    for (const st of o.ink) { const t = INK[st.tool] || INK.pen; x.strokeStyle = st.color; x.globalAlpha = t.op; x.lineWidth = Math.max(3, t.w * inkSc); x.lineCap = x.lineJoin = 'round'; x.beginPath(); (st.v || st.pts).forEach(([px, py], i) => { const X = 100 + (px - ib[0]) * inkSc, Y = y + 10 + (py - ib[1]) * inkSc; i ? x.lineTo(X, Y) : x.moveTo(X, Y); }); x.stroke(); }
+    x.globalAlpha = 1; y += inkH;
+  }
+  if (tl.length) {
+    y += 20;
+    x.fillStyle = '#fff'; x.beginPath(); x.roundRect ? x.roundRect(80, y, W - 160, bh, 28) : x.rect(80, y, W - 160, bh); x.fill();
+    x.fillStyle = acc; x.fillRect(80, y + 20, 6, bh - 40);
+    x.font = '500 32px Inter'; x.fillStyle = '#262320'; tl.forEach((l, i) => x.fillText(l, 116, y + 56 + i * 44)); y += bh + 10;
+  }
+  if (o.emojis?.length) { x.font = '76px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif'; o.emojis.slice(0, 7).forEach((e, i) => x.fillText(e, 84 + i * 104, y + 96)); }
+  // rodapé: capa e livro
+  x.fillStyle = 'rgba(38,35,32,.12)'; x.fillRect(80, fy - 40, W - 160, 2);
+  await drawCover(x, o.b, 80, fy, 140, 210);
+  x.fillStyle = '#262320'; let tf = 44; x.font = `700 ${tf}px "Playfair Display"`; while (x.measureText(o.b.title).width > W - 340 && tf > 26) x.font = `700 ${tf -= 2}px "Playfair Display"`;
+  x.fillText(o.b.title, 260, fy + 70);
+  x.fillStyle = '#6b5f52'; x.font = '500 28px Inter'; x.fillText(o.b.author, 260, fy + 114);
+  if (o.pos != null && o.b.meta) { x.fillStyle = o.kind === 'highlight' ? '#8a6d1f' : acc; x.font = '600 26px Inter'; x.fillText(chapLabel(o.b, o.pos), 260, fy + 160); }
+  return c;
+}
+// folha de compartilhar: mostra a imagem, com Compartilhar / Copiar / WhatsApp e escolha de formato
+async function shareSheet(title, make, waText, name = 'clube-do-livro') {
+  let fmt = 'post', canvas;
+  const s = sheet(`<h3>${esc(title)}</h3>
+    <div class="seg" style="margin:0 0 12px" data-sf><button data-v="post" aria-pressed="true">Post</button><button data-v="story" aria-pressed="false">Story / status</button></div>
+    <div class="cg-img sh-img"><div class="muted small">Montando a imagem…</div></div>
+    <p class="tiny muted cg-tip">No celular: toque e segure a imagem para salvar ou mandar no grupo do WhatsApp.</p>
+    <div class="cg-btns sh-btns"><button class="btn" id="shgo">${ic('share')} Compartilhar</button><button class="btn ghost" id="shcp">${ic('copy')} Copiar</button>
+    <a class="btn ghost" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text=${encodeURIComponent(waText)}">WhatsApp</a></div>`);
+  const paint = async () => {
+    $('.sh-img', s).innerHTML = '<div class="muted small">Montando a imagem…</div>';
+    try { canvas = await make(fmt); } catch (e) { console.warn(e); $('.sh-img', s).innerHTML = '<p class="muted small">Não deu para montar a imagem.</p>'; return; }
+    if (!s.isConnected) return;
+    $('.sh-img', s).innerHTML = `<img src="${canvas.toDataURL('image/png')}" alt="${esc(title)}" class="${fmt}">`;
+  };
+  $('[data-sf]', s).onclick = e => { const b = e.target.closest('button'); if (!b || b.dataset.v === fmt) return; fmt = b.dataset.v; $$('[data-sf] button', s).forEach(x => x.setAttribute('aria-pressed', x === b)); paint(); };
+  const blob = () => new Promise(r => canvas.toBlob(r, 'image/png'));
+  $('#shgo', s).onclick = async () => {
+    if (!canvas) return;
+    try {
+      const f = new File([await blob()], name + '.png', { type: 'image/png' });
+      if (navigator.canShare?.({ files: [f] })) { await navigator.share({ files: [f], text: waText }); return; }
+    } catch (e) { if (e?.name === 'AbortError') return; }
+    toast('Aqui o compartilhamento direto não está disponível. Toque e segure a imagem, ou use Copiar.');
+  };
+  $('#shcp', s).onclick = async () => {
+    if (!canvas) return;
+    if (!navigator.clipboard?.write || !window.ClipboardItem) return toast('Toque e segure a imagem para salvar.');
+    try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob() })]); toast('Imagem copiada. Cole no grupo do WhatsApp.'); } catch { toast('Não deu para copiar. Toque e segure a imagem para salvar.'); }
+  };
+  paint();
+}
+function shareMark(id) {
+  const m = S.marks.find(x => x.id === id); if (!m) return;
+  const b = book(m.bookId), u = mem(m.userId);
+  const emojis = Object.entries(m.reactions).filter(([, v]) => v.length).sort((a, z) => z[1].length - a[1].length).map(([k]) => k);
+  const kind = m.type === 'comment' && !m.text && m.link ? 'comment' : m.type;
+  shareSheet(m.type === 'attention' ? 'Compartilhar atenção' : m.type === 'reaction' ? 'Compartilhar reação' : m.text ? 'Compartilhar comentário' : 'Compartilhar trecho',
+    fmt => quoteCard({ quote: m.quote, b, pos: m.pos, who: u, kind, text: m.text, emojis: m.type === 'reaction' || emojis.length ? emojis : null, ink: m.ink, color: m.color }, fmt),
+    `"${m.quote.slice(0, 240)}${m.quote.length > 240 ? '…' : ''}" (${b.title}, ${b.author})${m.text ? `\n${u.name}: ${m.text}` : ''}\n📚 Clube do Livro`, 'trecho');
+}
+function shareQuote(q, bid = R.bid, pos) {
+  const b = book(bid);
+  shareSheet('Compartilhar citação', fmt => quoteCard({ quote: q, b, pos, kind: 'quote' }, fmt), `"${q.slice(0, 280)}" (${b.title}, ${b.author})\n📚 Clube do Livro`, 'citacao');
+}
 async function shareCard(bid) {
   const st = readStats(bid), b = st.b, me = mem(S.me), done = st.p.pct >= 100;
   try { await Promise.all(['700 64px "Playfair Display"', '600 56px Caveat', '500 30px Inter', '700 30px Inter'].map(f => document.fonts.load(f))); } catch { }
@@ -1117,10 +1803,7 @@ async function shareCard(bid) {
   if (logo) { const t = document.createElement('canvas'); t.width = 150; t.height = Math.round(150 * logo.height / logo.width); const tx = t.getContext('2d'); tx.drawImage(logo, 0, 0, t.width, t.height); tx.globalCompositeOperation = 'source-in'; tx.fillStyle = '#262320'; tx.fillRect(0, 0, t.width, t.height); x.drawImage(t, 80, 70); }
   x.fillStyle = '#262320'; x.font = '700 34px Inter'; x.fillText('Clube do Livro', 250, 125);
   x.fillStyle = '#262320'; x.font = '600 84px Caveat'; x.fillText(done ? 'Terminei!' : 'Estou lendo…', 80, 290);
-  const cv = await loadImg(b.coverImg || `img/${b.art}.jpg`);
-  const cw = 420, ch = 630, cx = 330, cy = 340;
-  x.save(); x.shadowColor = 'rgba(40,25,10,.35)'; x.shadowBlur = 50; x.shadowOffsetY = 24; x.fillStyle = '#3C5A6E'; x.fillRect(cx, cy, cw, ch); x.restore();
-  if (cv) { const r = Math.max(cw / cv.width, ch / cv.height), w = cv.width * r, h = cv.height * r; x.save(); x.beginPath(); x.rect(cx, cy, cw, ch); x.clip(); x.drawImage(cv, cx + (cw - w) / 2, cy + (ch - h) / 2, w, h); x.fillStyle = 'rgba(0,0,0,.18)'; x.fillRect(cx, cy, 10, ch); x.restore(); }
+  await drawCover(x, b, 330, 340, 420, 630);
   x.textAlign = 'center'; x.fillStyle = '#262320';
   let size = 64; x.font = `700 ${size}px "Playfair Display"`; while (x.measureText(b.title).width > 920 && size > 36) x.font = `700 ${size -= 4}px "Playfair Display"`;
   x.fillText(b.title, 540, 1050);

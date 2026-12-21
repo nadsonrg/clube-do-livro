@@ -40,11 +40,7 @@ window.Epub = (() => {
       }
     } catch (e) { console.warn('sumário', e); }
     const book = { zip, title: meta('title') || 'Sem título', author: meta('creator') || '', chapters: [], blobs: {} };
-    try {
-      const metaCover = q(opf, 'meta').find(m => m.getAttribute('name') === 'cover')?.getAttribute('content');
-      const ci = Object.values(man).find(m => m.props.includes('cover-image')) || man[metaCover] || Object.values(man).find(m => /image/.test(m.type) && /cover/i.test(m.href));
-      if (ci && /image/.test(ci.type)) book.cover = await thumb(await zip.file(ci.href).async('blob'));
-    } catch (e) { console.warn('capa', e); }
+    try { book.cover = await findCover(zip, opf, man, base, spine); } catch (e) { console.warn('capa', e); }
     // capítulos: limpa e mede o texto
     for (const it of spine) {
       const f = zip.file(it.href); if (!f) continue;
@@ -52,6 +48,8 @@ window.Epub = (() => {
       const tmp = document.createElement('div'); tmp.innerHTML = html;
       const text = tmp.textContent;
       if (!text.trim() && !tmp.querySelector('img')) continue;
+      // a página de capa já vira a capa do livro: não precisa ser um capítulo
+      if (book.cover && !book.chapters.length && text.trim().length < 40 && tmp.querySelectorAll('img').length <= 1) continue;
       let title = labels[it.href] || tmp.querySelector('h1,h2,h3')?.textContent.replace(/\s+/g, ' ').trim() || '';
       book.chapters.push({ href: it.href, html, len: text.length, title });
     }
@@ -61,11 +59,35 @@ window.Epub = (() => {
     return book;
   }
 
-  // miniatura da capa (JPEG pequeno, cabe no armazenamento do aparelho)
-  async function thumb(src, w = 360) {
-    const img = src instanceof HTMLCanvasElement ? src : await createImageBitmap(src);
-    const c = document.createElement('canvas'); c.width = w; c.height = Math.round(img.height * w / img.width);
-    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', .82);
+  // capa: cover-image (EPUB 3), <meta name="cover"> (EPUB 2), <guide type="cover">, página de capa, ou imagem chamada "cover"/"capa"
+  async function findCover(zip, opf, man, base, spine) {
+    const items = Object.values(man), isImg = m => m && /^image\//.test(m.type);
+    const mc = q(opf, 'meta').find(m => m.getAttribute('name') === 'cover')?.getAttribute('content');
+    let href = items.find(m => m.props.split(/\s+/).includes('cover-image'))?.href
+      || (isImg(man[mc]) && man[mc].href) || (mc && items.find(m => isImg(m) && m.href.endsWith(mc))?.href);
+    const fromPage = async ph => {
+      const f = zip.file(ph); if (!f) return null;
+      const d = new DOMParser().parseFromString(await f.async('string'), 'text/html');
+      if ((d.body?.textContent || '').trim().length > 300) return null;
+      const src = d.querySelector('img')?.getAttribute('src') || [...d.getElementsByTagName('image')].map(i => i.getAttribute('xlink:href') || i.getAttribute('href'))[0];
+      return src ? join(dir(ph), decodeURIComponent(src.split('#')[0])) : null;
+    };
+    if (!href) { const g = q(opf, 'reference').find(r => /cover/i.test(r.getAttribute('type') || '')); if (g) { const ph = join(base, decodeURIComponent(g.getAttribute('href').split('#')[0])); href = man && isImg(items.find(m => m.href === ph)) ? ph : await fromPage(ph); } }
+    if (!href) { const c = items.find(m => /html/.test(m.type) && /cover|capa/i.test(m.href)); if (c) href = await fromPage(c.href); }
+    if (!href && spine[0]) href = await fromPage(spine[0].href);
+    if (!href) href = items.find(m => isImg(m) && /cover|capa|front/i.test(m.href))?.href;
+    if (!href || !zip.file(href)) return undefined;
+    const type = items.find(m => m.href === href)?.type || (/\.png$/i.test(href) ? 'image/png' : /\.svg$/i.test(href) ? 'image/svg+xml' : /\.gif$/i.test(href) ? 'image/gif' : /\.webp$/i.test(href) ? 'image/webp' : 'image/jpeg');
+    return thumb(new Blob([await zip.file(href).async('arraybuffer')], { type }));
+  }
+
+  // miniatura da capa (JPEG pequeno, cabe no armazenamento do aparelho). Usa <img>, que funciona no Safari/iPad também.
+  const loadImage = blob => new Promise((ok, no) => { const u = URL.createObjectURL(blob), i = new Image(); i.onload = () => { ok(i); setTimeout(() => URL.revokeObjectURL(u), 1000); }; i.onerror = () => { URL.revokeObjectURL(u); no(new Error('imagem inválida')); }; i.src = u; });
+  async function thumb(src, w = 480) {
+    const img = src instanceof HTMLCanvasElement ? src : await loadImage(src);
+    const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height; if (!iw || !ih) throw new Error('imagem vazia');
+    const c = document.createElement('canvas'); c.width = Math.min(w, iw); c.height = Math.round(ih * c.width / iw);
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', .85);
   }
 
   async function clean(book, src, href) {

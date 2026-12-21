@@ -1,5 +1,5 @@
 """Gera um EPUB 3 limpo de Dom Casmurro (Machado de Assis, 1899, dominio publico)
-a partir do HTML do Projeto Gutenberg (via GITenberg). Uso: python3 build_epub.py entrada.htm saida.epub"""
+a partir do HTML do Projeto Gutenberg (via GITenberg). Uso: python3 build_epub.py entrada.htm saida.epub [capa.jpg]"""
 import re, sys, zipfile, html
 
 src = open(sys.argv[1], encoding="utf-8").read()
@@ -27,6 +27,7 @@ def xhtml(n, num, title, text):
 {text}
 </section></body></html>'''
 
+COVER = sys.argv[3] if len(sys.argv) > 3 else None
 uid = "urn:uuid:7b1c3c9e-1899-4d0c-9a55-dom-casmurro"
 manifest = "\n".join(f'<item id="c{i}" href="c{i}.xhtml" media-type="application/xhtml+xml"/>' for i in range(len(chapters)))
 spine = "\n".join(f'<itemref idref="c{i}"/>' for i in range(len(chapters)))
@@ -38,6 +39,7 @@ opf = f'''<?xml version="1.0" encoding="utf-8"?>
 <meta property="dcterms:modified">2026-12-21T00:00:00Z</meta></metadata>
 <manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
 <item id="css" href="style.css" media-type="text/css"/>
+{'<item id="cover-img" href="cover.jpg" media-type="image/jpeg" properties="cover-image"/>' if COVER else ''}
 {manifest}</manifest><spine>{spine}</spine></package>'''
 nav = '''<?xml version="1.0" encoding="utf-8"?><!DOCTYPE html>
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="pt"><head><title>Indice</title></head>
@@ -51,5 +53,7 @@ with zipfile.ZipFile(sys.argv[2], "w") as z:
     z.writestr("OEBPS/content.opf", opf, compress_type=zipfile.ZIP_DEFLATED)
     z.writestr("OEBPS/nav.xhtml", nav, compress_type=zipfile.ZIP_DEFLATED)
     z.writestr("OEBPS/style.css", css, compress_type=zipfile.ZIP_DEFLATED)
+    if COVER:
+        z.write(COVER, "OEBPS/cover.jpg", compress_type=zipfile.ZIP_STORED)
     for i, (n, t, txt) in enumerate(chapters):
         z.writestr(f"OEBPS/c{i}.xhtml", xhtml(i, n, t, txt), compress_type=zipfile.ZIP_DEFLATED)
