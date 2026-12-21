@@ -784,3 +784,15 @@ body[data-sync=pendente] #prof::after,body[data-sync=offline] #prof::after{conte
 .sh-row.three{grid-template-columns:repeat(3,minmax(0,1fr))}
 .sh-row .btn{display:flex;align-items:center;justify-content:center;gap:6px;padding-left:6px;padding-right:6px;white-space:nowrap;min-width:0}
 .sh-row .btn svg{width:18px;height:18px;flex:none}
+
+/* linha do tempo: degraus com espaço para rosto + nome, cabeçalho sem apertar o botão */
+.tlx-a.l1{bottom:112px}.tlx-a.l2{bottom:168px}
+.tlx-a{transition:left .12s linear,bottom .25s ease}
+.tlx-a .nm{white-space:nowrap;max-width:90px;overflow:hidden;text-overflow:ellipsis}
+.tlx-when{flex:1;min-width:0}
+.tlx-when b{font-size:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tlx-when span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tlx-ctl{flex:none}
+.tlx-play{flex:none;width:50px;height:50px}
+.tlx-speed{flex:none}
+@media (min-width:768px){.tlx-a.l1{bottom:130px}.tlx-a.l2{bottom:204px}}

@@ -589,7 +589,7 @@ function viewTimeline() {
           <div class="tlx-road"></div>
           ${ticks.map(t => `<span class="tlx-tick" style="left:${t.f * 100}%">cap. ${t.ch}</span>`).join('')}
           ${marks.map(m => { const u = mem(m.userId), sp = isSpoiler(m) && !m._seen; return `<button class="tlx-pin t-${m.type}${sp ? ' lock' : ''}" data-tm="${m.id}" style="left:${m.pos / total * 100}%;--c:${m.type === 'attention' ? '#d4562a' : m.type === 'highlight' ? m.color || u.color : u.color}" aria-label="${sp ? 'Marcação à frente' : esc(u.name) + ': ' + TYPE[m.type]}"><i>${sp ? '' : m.type === 'attention' ? '!' : m.type === 'reaction' ? Object.keys(m.reactions).find(k => m.reactions[k].length) || '♥' : ''}</i></button>`; }).join('')}
-          ${S.members.map(m => `<span class="tlx-a l${lane(m)}${m.id === S.me ? ' me' : ''}" data-ta="${m.id}" style="left:${prog(m.id, b.id).pct}%"><span class="walk">${av(m, 'sm')}</span><span class="nm">${esc(m.id === S.me ? 'você' : m.name)}</span></span>`).join('')}
+          ${S.members.map(m => `<span class="tlx-a l${lane(m)}${m.id === S.me ? ' me' : ''}" data-ta="${m.id}" style="left:${prog(m.id, b.id).pct}%"><span class="walk">${av(m, 'sm')}</span><span class="nm">${esc(m.id === S.me ? 'você' : m.name.split(' ')[0])}</span></span>`).join('')}
         </div>
         <div class="tlx-bubbles" id="tlbub"></div>
         <div class="tlx-zoom" id="tlzoom" hidden></div>
@@ -620,10 +620,20 @@ function viewTimeline() {
   };
   const draw = (t, live) => {
     T = t;
-    for (const el of $$('[data-ta]', world)) {
-      const x = clamp(pctAt(el.dataset.ta, b.id, t), 0, 100);
+    const placed = [];
+    const avs = $$('[data-ta]', world).map(el => ({ el, x: clamp(pctAt(el.dataset.ta, b.id, t), 0, 100) })).sort((a, z) => a.x - z.x);
+    for (const { el, x } of avs) {
       el.classList.toggle('walking', Math.abs(x - (prevX[el.dataset.ta] ?? x)) > .02 && !!live);
-      prevX[el.dataset.ta] = x; el.style.left = x + '%';
+      prevX[el.dataset.ta] = x;
+      // fica dentro da pista (o rosto e o nome não saem pela borda)
+      // quem está perto de outra pessoa sobe um degrau (e, com muita gente, vai um pouco para o lado),
+      // para rostos e nomes não ficarem um em cima do outro
+      const near = placed.filter(q => Math.abs(q.x - x) < 9).map(q => q.stack);
+      let stack = 0; while (near.includes(stack)) stack++;
+      placed.push({ x, stack });
+      const lane = stack % 3, side = Math.floor(stack / 3) * 30;
+      el.style.left = `calc(22px + (100% - 44px) * ${x / 100} + ${side}px)`;
+      el.classList.toggle('l0', lane === 0); el.classList.toggle('l1', lane === 1); el.classList.toggle('l2', lane === 2);
     }
     for (const el of $$('[data-tm]', world)) {
       const m = marks.find(x => x.id === el.dataset.tm), on = t >= 1 || pctAt(m.userId, b.id, t) * total / 100 >= m.pos - 50;
