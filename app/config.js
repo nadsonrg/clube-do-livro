@@ -5,6 +5,6 @@
    Essa chave pode ficar no site: quem protege os dados são as regras do banco (RLS).
    NUNCA cole aqui a chave "service_role" / "secret". */
 window.CDL_CONFIG = {
-  supabaseUrl: '',
-  supabaseKey: '',
+  supabaseUrl: 'https://tftnxvysxybgbyzxhqbv.supabase.co',
+  supabaseKey: 'sb_publishable_UJNmiJhtMTLUSq_DJQgvmg_pjkfjx6R',
 };

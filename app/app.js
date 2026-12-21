@@ -41,6 +41,7 @@ const P = {
   pencil: '<path d="M4 20l1-5L16 4l4 4L9 19z"/><path d="M14 6l4 4"/>',
   search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/>',
   play: '<path d="M7 4.5v15l13-7.5z"/>',
+  eyeoff: '<path d="M3 3l18 18M10.6 5.1A10.6 10.6 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6C3.7 8.5 2 12 2 12s3.6 7 10 7a9.8 9.8 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
   full: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',
   unfull: '<path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/>',
   pause: '<path d="M7 4.5h3.5v15H7zM13.5 4.5H17v15h-3.5z"/>',
@@ -633,8 +634,7 @@ let tlRaf;
 /* ---------- 6. Estante ---------- */
 function viewShelf() {
   shell(`<div class="sec" style="margin-top:8px"><h2>Estante do clube</h2><span class="muted small">${S.books.length} livros</span></div>
-    <div class="shelf">${S.books.map(b => `<button data-b="${b.id}">${cover(b, b.id === S.monthBook ? '<span class="ribbon">DO MÊS</span>' : '')}<div class="meta"><b>${esc(b.title)}</b><span class="muted">${esc(b.month || 'Na estante')}</span></div></button>`).join('')}</div>
-    <p class="tiny muted" style="margin-top:22px">${CLOUD ? 'Só livros de domínio público.' : 'Só livros de domínio público. Os livros anteriores são exemplos; neste protótipo só Dom Casmurro e os EPUBs que o administrador enviar abrem no leitor.'}</p>`);
+    <div class="shelf">${S.books.map(b => `<button data-b="${b.id}">${cover(b, b.id === S.monthBook ? '<span class="ribbon">DO MÊS</span>' : '')}<div class="meta"><b>${esc(b.title)}</b><span class="muted">${esc(b.month || 'Na estante')}</span></div></button>`).join('')}</div>`);
   $('.shelf').onclick = e => { const t = e.target.closest('[data-b]'); if (t) showBook(t.dataset.b); };
 }
 function showBook(id) {
@@ -767,7 +767,7 @@ async function openReader(bid = S.monthBook, target) {
   el.innerHTML = `
     <div class="r-top"><button class="ib" id="rx" aria-label="Voltar">${ic('back')}</button>
       <div class="r-title"><b id="rct">${esc(b.title)}</b><span id="rcs">${esc(b.author)}</span></div>
-      <button class="ib" id="rfs" aria-label="Tela cheia">${ic('full')}</button><button class="ib" id="rbm" aria-label="Marcar esta página" aria-pressed="false">${ic('bm')}</button><button class="ib" id="rtoc" aria-label="Capítulos e marcadores">${ic('list')}</button><button class="ib" id="rset" aria-label="Ajustes de leitura">${ic('aa')}</button></div>
+      <button class="ib" id="rquiet" aria-label="Esconder comentários e riscos" aria-pressed="false">${ic('eye')}</button><button class="ib" id="rfs" aria-label="Tela cheia">${ic('full')}</button><button class="ib" id="rbm" aria-label="Marcar esta página" aria-pressed="false">${ic('bm')}</button><button class="ib" id="rtoc" aria-label="Capítulos e marcadores">${ic('list')}</button><button class="ib" id="rset" aria-label="Ajustes de leitura">${ic('aa')}</button></div>
     <div class="r-grp" id="rgrp" title="Progresso do grupo"></div>
     <div class="r-view" id="rview"><div class="r-page" id="rpage"><div class="r-content" id="rc"></div></div><div class="r-ribbon" id="rrib"></div><button class="r-att" id="ratt" aria-live="polite"></button><div class="r-here" id="rhere" aria-live="polite"></div><div class="r-dim" id="rdim"></div><div class="r-load" id="rload">Abrindo o livro…</div></div>
     <div class="r-bot"><div class="meta"><button class="stat" id="rpg" aria-label="Trocar informação">&nbsp;</button><button class="stat" id="rpct" aria-label="Trocar informação">&nbsp;</button></div>
@@ -779,6 +779,8 @@ async function openReader(bid = S.monthBook, target) {
   $('#rx').onclick = () => closeReader();
   $('#rbm').onclick = toggleBookmark;
   $('#rfs').onclick = () => toggleFull(R.el);
+  $('#rquiet').onclick = () => setQuiet(!S.set.quiet);
+  quietBtn();
   $('#rauto').onclick = () => autoPanel();
   bindPinch();
   $('#rpg').onclick = () => { const o = ['chap', 'book', 'chleft', 'loc']; S.set.statL = o[(o.indexOf(S.set.statL) + 1) % o.length]; save(); afterMove(R.anchor); };
@@ -855,7 +857,20 @@ function render1(ch) {
   layout();
   renderInk();
 }
+// leitura limpa: esconde todos os comentários, riscos, desenhos e avisos de atenção (só neste aparelho)
+function quietBtn() {
+  const q = !!S.set.quiet, bt = $('#rquiet'); if (!bt) return;
+  bt.innerHTML = ic(q ? 'eyeoff' : 'eye'); bt.setAttribute('aria-pressed', q); bt.classList.toggle('on', q);
+  bt.setAttribute('aria-label', q ? 'Mostrar comentários e riscos' : 'Esconder comentários e riscos');
+  R.el?.classList.toggle('quiet', q);
+}
+function setQuiet(q, silent) {
+  S.set.quiet = !!q; save(); quietBtn();
+  if (R.open && R.bk) { R.attKey = null; R.rerender(); }
+  if (!silent) toast(q ? 'Leitura limpa: comentários e riscos escondidos. Toque no olho para mostrar de novo.' : 'Comentários e riscos visíveis de novo.');
+}
 function decorate() {
+  if (S.set.quiet) return;
   const list = S.marks.filter(m => m.bookId === R.bid && m.ch === R.ch).sort((a, b) => (a.start ?? 0) - (b.start ?? 0));
   for (const m of list) {
     const hit = Epub.locate(R.text, m); if (!hit) continue;
@@ -919,6 +934,7 @@ function strokeEl(st, f, fs) {
 }
 function renderInk() {
   $('.ink', R.c)?.remove();
+  if (S.set.quiet) return;
   const list = S.marks.filter(m => m.bookId === R.bid && m.ch === R.ch && m.type === 'draw' && m.ink && !(isSpoiler(m) && !m._seen));
   if (!list.length) return;
   const svg = document.createElementNS(SVGNS, 'svg'); svg.setAttribute('class', 'ink'); R.c.append(svg);
@@ -942,6 +958,7 @@ function offsetAtPoint(x, y) {
 function drawMode(on) {
   $('#rdraw')?.remove(); $('#rdtools')?.remove(); R.el.classList.toggle('drawing', !!on);
   if (!on) { R.drawing = null; if (R.drawMark) { const m = R.drawMark; R.drawMark = null; toast(`Desenho salvo (${m.ink.length} ${m.ink.length > 1 ? 'traços' : 'traço'}). O grupo vê nesta página.`); } return; }
+  if (S.set.quiet) setQuiet(false);
   hideSel(); getSelection().removeAllRanges();
   R.drawing = { tool: 'pen', color: INKC[0] };
   const svg = document.createElementNS(SVGNS, 'svg'); svg.id = 'rdraw'; svg.setAttribute('class', 'r-draw'); R.view.append(svg);
@@ -1079,6 +1096,7 @@ function toggleBookmark() {
 // Tocar nela mostra o trecho (pulsa) e abre o aviso de atenção.
 function checkAttention() {
   const pill = $('#ratt'); if (!pill || !R.range) return;
+  if (S.set.quiet) { R.attKey = 'quiet'; pill.classList.remove('on'); return; }
   const [a, b] = R.range;
   const list = S.marks.filter(x => x.bookId === R.bid && x.ch === R.ch && x.type === 'attention' && x.start != null && x.start < b && (x.end ?? x.start) > a && !(isSpoiler(x) && !x._seen));
   const key = list.map(x => x.id).join();
@@ -1460,6 +1478,7 @@ function showSel(r) {
 }
 function hideSel() { selMenu?.remove(); }
 function addMark(o) {
+  if (S.set.quiet) setQuiet(false);
   R.fresh = null;
   const m = { id: uid(), bookId: R.bid, userId: S.me, ch: R.ch, start: R.sel.a, end: R.sel.b, quote: R.sel.quote, pos: R.bk.chapters[R.ch].start + R.sel.a, at: Date.now(), reactions: {}, replies: [], text: '', ...o };
   S.marks.push(m); save(); getSelection().removeAllRanges(); hideSel(); R.fresh = m.id; R.rerender(); setTimeout(() => { if (R.fresh === m.id) R.fresh = null; }, 1500); return m;
