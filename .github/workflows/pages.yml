@@ -1,0 +1,42 @@
+# Publica o app no GitHub Pages a cada mudança na branch main.
+# A URL e a chave PÚBLICA do Supabase vêm das "Variables" do repositório
+# (Settings → Secrets and variables → Actions → aba Variables):
+#   SUPABASE_URL       ex.: https://abcdefgh.supabase.co
+#   SUPABASE_ANON_KEY  a chave "anon public" ou "publishable"
+# Sem elas, o site sai em modo demonstração. A chave secreta (service_role) nunca vai aqui:
+# o build recusa se alguém colar por engano.
+name: Publicar no GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Montar o site
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
+        run: python3 tools/build.py site
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4

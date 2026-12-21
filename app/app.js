@@ -1,11 +1,11 @@
-/* Clube do Livro — protótipo navegável.
-   Dados ficam neste aparelho (localStorage + IndexedDB). Os outros membros são simulados.
-   Na próxima etapa esta camada de dados (S, save) passa para o Supabase. */
+/* Clube do Livro.
+   Sem config.js preenchido: modo demonstração (dados neste aparelho, outros membros simulados).
+   Com config.js (Supabase): login por convite, dados do clube na nuvem e tempo real (cloud.js). */
 {
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const uid = () => Math.random().toString(36).slice(2, 10);
+const uid = () => crypto.randomUUID ? crypto.randomUUID() : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const H = 3600e3;
 
@@ -41,13 +41,17 @@ const P = {
   pencil: '<path d="M4 20l1-5L16 4l4 4L9 19z"/><path d="M14 6l4 4"/>',
   search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/>',
   play: '<path d="M7 4.5v15l13-7.5z"/>',
+  full: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',
+  unfull: '<path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/>',
   pause: '<path d="M7 4.5h3.5v15H7zM13.5 4.5H17v15h-3.5z"/>',
   share: '<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/>',
 };
 const ic = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n]}</svg>`;
 
 /* ---------- dados ---------- */
-const KEY = 'cdl.v1';
+const CFG = window.CDL_CONFIG || {};
+const CLOUD = !!(CFG.supabaseUrl && CFG.supabaseKey && /^https:\/\/[^\s/]+/.test(CFG.supabaseUrl));
+const KEY = CLOUD ? 'cdl.c1' : 'cdl.v1';
 const COLORS = ['#3C5A6E', '#C85A32', '#4E6E58', '#9B4D6C', '#B07D2B', '#5C4B8A', '#2F7A78', '#A2453C'];
 const REACTS = ['❤️', '😂', '😮', '😢', '👏', '🤔', '🔥', '😱'];
 const EMOJIS = {
@@ -107,14 +111,19 @@ function seed() {
     last: {},
   };
 }
+// estado vazio do modo nuvem (preenchido pelo servidor depois do login)
+const blank = () => ({ v: 1, me: null, admin: false, spoil: false, club: { name: 'Clube do Livro', meet: { date: '', time: '', place: '' }, started: Date.now() }, members: [], books: [], monthBook: null, progress: {}, marks: [], notices: [], set: {}, last: {} });
 let S;
 try { S = JSON.parse(localStorage.getItem(KEY)); } catch { S = null; }
-if (!S || S.v !== 1) S = seed();
+if (!S || S.v !== 1) S = CLOUD ? blank() : seed();
 S.books.forEach(b => { if (b.src === 'books/dom-casmurro.epub') b.src = 'books/dom-casmurro.json'; if (b.id === 'dom' && !b.coverImg) b.coverImg = 'img/capa-dom.jpg'; if (b.id === 'cor' && b.color === '#262320') b.color = '#7a3b2e'; });
 // preferências novas entram sem apagar o que já foi salvo
 S.set = { theme: 'light', font: 'Literata', size: 19, lh: 1.6, margin: 1, bright: 100, mode: 'paged', anim: 'curl', live: true, presence: true, statL: 'chap', statR: 'pct', ...S.set };
-S.bm ||= []; S.seenAtt ||= {}; S.hist ||= {}; S.stats ||= { ms: {}, days: {} }; S.club.started ||= Date.now() - 20 * 864e5;
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { } };
+const fixState = () => { S.bm ||= []; S.seenAtt ||= {}; S.hist ||= {}; S.stats ||= { ms: {}, days: {} }; S.club.started ||= Date.now() - 20 * 864e5; };
+fixState();
+let cloud = null;
+const saveLocal = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { } };
+const save = () => { saveLocal(); cloud?.queue(); };
 
 const me = () => S.members.find(m => m.id === S.me);
 const mem = id => S.members.find(m => m.id === id) || { id, name: '?', color: '#999' };
@@ -143,7 +152,11 @@ function loadBook(id) {
     let bk;
     if (b.src && b.src.endsWith('.json')) bk = await Epub.fromJson(await (await fetch(b.src)).json());
     else {
-      const buf = b.src ? await (await fetch(b.src)).arrayBuffer() : b.idb ? await idb.get(b.id) : null;
+      let buf = b.src ? await (await fetch(b.src)).arrayBuffer() : (b.idb || b.filePath) ? await idb.get(b.id).catch(() => null) : null;
+      if (!buf && b.filePath && cloud) {
+        try { buf = await cloud.download(b.filePath); } catch (e) { console.warn(e); throw new Error(navigator.onLine ? 'Não consegui baixar este livro agora.' : 'Sem internet: este livro ainda não foi baixado neste aparelho.'); }
+        idb.put(b.id, buf.slice(0)).catch(() => { });
+      }
       if (!buf) throw new Error('Arquivo deste livro não está neste aparelho.');
       bk = await Formats.openBuffer(buf, b.type || 'epub', b.title);
     }
@@ -152,9 +165,9 @@ function loadBook(id) {
     resolveMarks(id, bk);
     // progresso de exemplo em % vira posição no texto
     for (const u in S.progress) { const p = S.progress[u][id]; if (p && p.pos == null) p.pos = Math.round(p.pct / 100 * bk.total); }
-    save();
+    saveLocal();
     return bk;
-  })();
+  })().catch(e => { delete LOADED[id]; throw e; });
 }
 function resolveMarks(bid, bk) {
   for (const m of S.marks) {
@@ -193,6 +206,7 @@ function closeSheet(now) {
   if (!sheetEl) return;
   const s = sheetEl, c = scrimEl; sheetEl = scrimEl = null;
   s._close?.();
+  if (uiStale) setTimeout(refreshUI, 60);
   if (now) { s.remove(); c.remove(); return; }
   s.classList.remove('on'); c.classList.remove('on'); setTimeout(() => { s.remove(); c.remove(); }, 300);
 }
@@ -219,6 +233,27 @@ function shell(body) {
     <nav class="tabs">${tab('inicio', 'Início', 'home')}${tab('grupo', 'Grupo', 'users')}<a href="#ler" class="read"><span class="dot">${ic('book')}</span><span>Ler</span></a>${tab('atividade', 'Atividade', 'chat')}${tab('estante', 'Estante', 'shelf')}</nav>`;
   $('#bell').onclick = showNotices; $('#adm') && ($('#adm').onclick = () => go('admin')); $('#prof').onclick = showProfile;
 }
+
+/* ---------- tela cheia ---------- */
+const standalone = () => matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone === true;
+const isFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+async function toggleFull(el = document.documentElement) {
+  try {
+    if (isFull()) { await (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }
+    const req = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (req) { await req.call(el, { navigationUI: 'hide' }); return; }
+  } catch (e) { console.warn('tela cheia', e); }
+  fullHelp();
+}
+function fullHelp() {
+  if (standalone()) return toast('O app já está em tela cheia.');
+  const ios = /iP(hone|od|ad)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  sheet(`<h3>Ler em tela cheia</h3>
+    <p>${ios ? 'No iPhone e no iPad, o Safari só abre em tela cheia quando o Clube do Livro está instalado na tela de início. Assim some a barra do navegador e a página não fica presa.' : 'Este navegador não deixou abrir em tela cheia. Instalando o app, ele abre sempre sem a barra do navegador.'}</p>
+    <ol class="steps">${ios ? '<li>Toque em <b>Compartilhar</b> (o quadrado com a seta) na barra do Safari.</li><li>Escolha <b>Adicionar à Tela de Início</b>.</li><li>Abra pelo ícone do Clube do Livro.</li>' : '<li>Abra o menu do navegador (⋮).</li><li>Escolha <b>Instalar app</b> ou <b>Adicionar à tela inicial</b>.</li><li>Abra pelo ícone do Clube do Livro.</li>'}</ol>`);
+}
+const syncFullBtns = () => $$('#rfs,#tlfs').forEach(b => { b.innerHTML = ic(isFull() ? 'unfull' : 'full'); b.setAttribute('aria-label', isFull() ? 'Sair da tela cheia' : 'Tela cheia'); });
+document.addEventListener('fullscreenchange', syncFullBtns); document.addEventListener('webkitfullscreenchange', syncFullBtns);
 
 /* ---------- 1. Entrada ---------- */
 function viewEntry() {
@@ -312,12 +347,12 @@ function noticesHtml(n) {
   return noticesList().slice(0, n).map(x => `<div class="notice" ${x.mark ? `data-mark="${x.mark}" style="cursor:pointer"` : ''}><span class="ic">${ic(x.icon)}</span><div><b>${esc(x.t)}</b><div class="small muted">${esc(x.d)}</div><div class="tiny muted">${ago(x.at)}</div></div></div>`).join('') || '<p class="muted">Nada por aqui ainda.</p>';
 }
 const prefToggles = () => `<div class="toggle"><span>Avisos ao vivo<br><span class="tiny muted">"Bia chegou ao capítulo 12", respostas…</span></span><input type="checkbox" class="sw" data-pref="live" ${S.set.live ? 'checked' : ''}></div>
-  <div class="toggle"><span>Mostrar quem está na mesma página<br><span class="tiny muted">no leitor</span></span><input type="checkbox" class="sw" data-pref="presence" ${S.set.presence ? 'checked' : ''}></div>`;
-const bindPrefs = el => $$('[data-pref]', el).forEach(i => i.onchange = () => { S.set[i.dataset.pref] = i.checked; save(); if (R.open) afterMove(R.anchor); });
+  <div class="toggle"><span>Mostrar quem está na mesma página<br><span class="tiny muted">no leitor${CLOUD ? '; desligado, você também não aparece' : ''}</span></span><input type="checkbox" class="sw" data-pref="presence" ${S.set.presence ? 'checked' : ''}></div>`;
+const bindPrefs = el => $$('[data-pref]', el).forEach(i => i.onchange = () => { S.set[i.dataset.pref] = i.checked; save(); if (i.dataset.pref === 'presence') cloud?.setPresence(i.checked); if (R.open) afterMove(R.anchor); });
 function showNotices() {
   const s = sheet(`<h3>Avisos</h3><div class="card" style="box-shadow:none;padding:0 4px">${noticesHtml(20)}</div>
     <div class="optl">Preferências</div>${prefToggles()}
-    <p class="tiny muted">Notificações no celular (fora do app) entram quando o app for hospedado.</p>`);
+    <p class="tiny muted">${CLOUD ? 'Os avisos chegam enquanto o app está aberto.' : 'Notificações no celular (fora do app) entram quando o app for hospedado.'}</p>`);
   bindPrefs(s);
   s.addEventListener('click', e => { const n = e.target.closest('[data-mark]'); if (n) showMark(n.dataset.mark); });
 }
@@ -333,22 +368,28 @@ function showProfile() {
   const mine = S.marks.filter(x => x.userId === S.me);
   const s = sheet(`<div class="prof">
       <label class="ph" for="ph" title="Trocar foto">${av(m, 'xl')}<span class="phb">${ic('pen')}</span><input type="file" id="ph" accept="image/*"></label>
-      <div><h3>${esc(m.name)}</h3><div class="muted small">${S.admin ? 'Administrador' : 'Membro'}${m.email ? ' · ' + esc(m.email) : ''}</div><label class="link" for="ph" style="cursor:pointer">Trocar foto</label></div></div>
+      <div><h3>${esc(m.name)}</h3><div class="muted small">${S.admin ? 'Administrador' : 'Membro'}${(CLOUD ? myEmail : m.email) ? ' · ' + esc(CLOUD ? myEmail : m.email) : ''}</div><label class="link" for="ph" style="cursor:pointer">Trocar foto</label></div></div>
     <div class="optl">Ou escolha uma ilustração</div>
-    <div class="picks">${S.members.map((x, i) => `<button data-pick="img/m${i + 1}.jpg" aria-label="Ilustração ${i + 1}"><img src="img/m${i + 1}.jpg" alt=""></button>`).join('')}<button data-pick="" aria-label="Usar só a inicial" class="ini" style="--c:${m.color}">${esc(m.name[0])}</button></div>
+    <div class="picks">${Array.from({ length: 8 }, (x, i) => `<button data-pick="img/m${i + 1}.jpg" aria-label="Ilustração ${i + 1}"><img src="img/m${i + 1}.jpg" alt=""></button>`).join('')}<button data-pick="" aria-label="Usar só a inicial" class="ini" style="--c:${m.color}">${esc(m.name[0])}</button></div>
+    <label class="l" for="pnm" style="margin-top:14px">Seu nome no clube</label><input class="f" id="pnm" maxlength="40" value="${esc(m.name)}" autocomplete="name">
     <div class="kpi" style="margin:18px 0 6px"><span>${esc(b.title)}</span><b>${Math.floor(p.pct)}%</b></div><div class="bar"><i style="width:${p.pct}%"></i></div>
     <div class="mystats">${[['Marcações', mine.length], ['Comentários', mine.filter(x => x.text).length], ['Marcadores', S.bm.filter(x => x.bookId === b.id).length], ['Tempo lendo', fmtTime(Object.values(S.stats.ms[b.id] || {}).reduce((a, v) => a + v, 0) / 60000 || 0)]].map(([k, v]) => `<div><b>${v}</b><span>${k}</span></div>`).join('')}</div>
     <button class="btn slate wide" id="card">${ic('spark')} Ver meu card de leitura</button>
     <div class="optl">Preferências</div>${prefToggles()}
     <button class="btn ghost wide" id="logout">${ic('out')} Sair</button>
-    <button class="link" id="reset" style="display:block;margin:16px auto 0">Recomeçar o protótipo do zero</button>`);
+    ${CLOUD ? (S.admin ? '' : '<button class="link" id="leave" style="display:block;margin:16px auto 0;color:#c0392b">Sair do clube e apagar meus dados</button>') : '<button class="link" id="reset" style="display:block;margin:16px auto 0">Recomeçar o protótipo do zero</button>'}`);
   bindPrefs(s);
   const setImg = v => { me().img = v; save(); toast('Foto atualizada.'); closeSheet(true); render(); showProfile(); };
   $('#ph', s).onchange = async e => { const f = e.target.files[0]; if (!f) return; try { setImg(await photoFrom(f)); } catch { toast('Não consegui abrir essa imagem.'); } };
   $('.picks', s).onclick = e => { const b = e.target.closest('[data-pick]'); if (b) setImg(b.dataset.pick); };
   $('#card', s).onclick = () => { closeSheet(true); celebrate(S.monthBook, false); };
-  $('#logout', s).onclick = () => { S.me = null; save(); closeSheet(true); render(); };
-  $('#reset', s).onclick = () => { if ($('#reset', s).dataset.ok) { localStorage.removeItem(KEY); location.hash = ''; location.reload(); } else { $('#reset', s).dataset.ok = 1; $('#reset', s).textContent = 'Toque de novo para apagar tudo'; } };
+  $('#pnm', s).onchange = e => { const v = e.target.value.replace(/\s+/g, ' ').trim().slice(0, 40); if (v.length < 2) { e.target.value = me().name; return toast('O nome precisa de pelo menos 2 letras.'); } me().name = v; save(); toast('Nome atualizado.'); };
+  $('#logout', s).onclick = () => { closeSheet(true); if (CLOUD) return logout(); S.me = null; save(); render(); };
+  $('#leave', s) && ($('#leave', s).onclick = async () => {
+    const b = $('#leave', s); if (!b.dataset.ok) { b.dataset.ok = 1; b.textContent = 'Toque de novo: suas marcações, respostas e progresso serão apagados'; return; }
+    try { await cloud.auth.leave(); closeSheet(true); toast('Você saiu do clube.'); logout(); } catch (e) { console.warn(e); toast('Não deu para sair agora. Tente de novo.'); }
+  });
+  $('#reset', s) && ($('#reset', s).onclick = () => { if ($('#reset', s).dataset.ok) { localStorage.removeItem(KEY); location.hash = ''; location.reload(); } else { $('#reset', s).dataset.ok = 1; $('#reset', s).textContent = 'Toque de novo para apagar tudo'; } });
 }
 
 /* ---------- 4. Grupo ---------- */
@@ -366,7 +407,7 @@ function viewGroup() {
     </div><p class="tiny muted" style="margin:4px 0 0">Média do grupo: ${Math.round(list.reduce((a, m) => a + prog(m.id, b.id).pct, 0) / list.length)}% · ${list.filter(m => prog(m.id, b.id).pct >= 100).length} terminaram</p></div>
     <div class="sec"><h2>Membros</h2><span class="muted small">${S.members.length} pessoas</span></div>
     <div class="card">${list.map(m => { const q = prog(m.id, b.id); return `<div class="mem" style="--c:${m.color}">${av(m)}<div><b>${esc(m.name)}${m.id === S.me ? ' (você)' : ''}</b><div class="small muted">${m.now || m.id === S.me && R.open ? '<span class="live">lendo agora</span>' : `visto ${ago(q.at || m.seen || Date.now())}`} · ${chapLabel(b, q.pos || 0)}</div><div class="bar"><i style="width:${q.pct}%"></i></div>${memberStats(m.id)}</div><span class="pc">${Math.floor(q.pct)}%</span></div>`; }).join('')}</div>
-    <p class="tiny muted">Nomes dos membros são de exemplo; o administrador ajusta em Administração.</p>`);
+    ${CLOUD ? '' : '<p class="tiny muted">Nomes dos membros são de exemplo; o administrador ajusta em Administração.</p>'}`);
 }
 
 function countsOf(id) {
@@ -394,7 +435,7 @@ function inkPreview(m, h = 120) {
   const pts = m.ink.map(st => { const P = st.v || st.pts; all.push(...P); return P; });
   const xs = all.map(p => p[0]), ys = all.map(p => p[1]), pad = 1;
   const x0 = Math.min(...xs) - pad, y0 = Math.min(...ys) - pad, w = Math.max(4, Math.max(...xs) - x0 + pad), hh = Math.max(2, Math.max(...ys) - y0 + pad);
-  const paths = m.ink.map((st, i) => { const t = INK[st.tool] || INK.pen; return `<path d="${pathD(pts[i], p => [+(p[0] - x0).toFixed(2), +(p[1] - y0).toFixed(2)])}" fill="none" stroke="${st.color}" stroke-width="${Math.max(.12, t.w)}" stroke-opacity="${t.op}" stroke-linecap="round" stroke-linejoin="round"/>`; }).join('');
+  const paths = m.ink.map((st, i) => { const t = INK[st.tool] || INK.pen; return `<path d="${pathD(pts[i], p => [+(p[0] - x0).toFixed(2), +(p[1] - y0).toFixed(2)])}" fill="none" stroke="${/^#[0-9a-f]{6}$/i.test(st.color) ? st.color : '#C85A32'}" stroke-width="${Math.max(.12, t.w)}" stroke-opacity="${t.op}" stroke-linecap="round" stroke-linejoin="round"/>`; }).join('');
   return `<div class="inkprev"><svg viewBox="0 0 ${w.toFixed(2)} ${hh.toFixed(2)}" style="max-height:${h}px" preserveAspectRatio="xMidYMid meet">${paths}</svg></div>`;
 }
 function actCard(m) {
@@ -422,8 +463,8 @@ function bindActs() {
     else showMark(t.dataset.open || t.dataset.mark);
   };
 }
-let actTab = 'feed';
-const actTabs = () => `<div class="seg acttabs"><button data-tab="feed" aria-pressed="${actTab === 'feed'}">${ic('chat')}Conversas</button><button data-tab="linha" aria-pressed="${actTab === 'linha'}">${ic('spark')}Linha do tempo</button></div>`;
+let actTab = 'linha';
+const actTabs = () => `<div class="seg acttabs"><button data-tab="linha" aria-pressed="${actTab === 'linha'}">${ic('spark')}Linha do tempo</button><button data-tab="feed" aria-pressed="${actTab === 'feed'}">${ic('chat')}Conversas</button></div>`;
 function dayLabel(t) { const d = new Date(t), n = new Date(); const diff = Math.round((new Date(n.toDateString()) - new Date(d.toDateString())) / 864e5); return diff === 0 ? 'Hoje' : diff === 1 ? 'Ontem' : diff < 7 ? d.toLocaleDateString('pt-BR', { weekday: 'long' }) : d.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' }); }
 function bindTabs() { $('main .seg').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) { actTab = b.dataset.tab; viewActivity(); } }; }
 function viewActivity() {
@@ -450,9 +491,10 @@ const hash = (n, salt = 0) => { let x = Math.sin(n * 12.9898 + salt * 78.233) * 
 // progresso de cada pessoa ao longo do mês: o seu vem do histórico real; o dos outros é simulado
 function pctAt(uidv, bid, t) {
   const now = prog(uidv, bid).pct;
-  if (uidv === S.me) {
-    const h = S.hist[bid] || []; const T = S.club.started + t * (Date.now() - S.club.started);
-    let v = 0; for (const [at, pc] of h) if (at <= T) v = pc; return t >= 1 ? now : v;
+  if (uidv === S.me || CLOUD) {
+    if (t >= 1) return now;
+    const h = (uidv === S.me ? S.hist[bid] : S.histAll?.[bid]?.[uidv]) || []; const T = S.club.started + t * (Date.now() - S.club.started);
+    let v = 0; for (const [at, pc] of h) if (at <= T) v = pc; return v;
   }
   const k = .6 + hash(+uidv.replace(/\D/g, '') || 1, 3) * .9;
   return now * Math.pow(t, k);
@@ -468,14 +510,14 @@ function viewTimeline() {
   const slow = [...reached].sort((a, z) => z.f - a.f)[0], fast = [...reached].sort((a, z) => a.f - z.f)[0];
   const talk = Object.entries(marks.reduce((a, m) => (a[m.ch] = (a[m.ch] || 0) + 1 + m.replies.length, a), {})).sort((a, z) => z[1] - a[1])[0];
   const pauser = S.members.filter(m => m.id !== S.me).map(m => ({ m, h: hash(+m.id.slice(1), 7) })).sort((a, z) => z.h - a.h)[0];
-  const pauseCh = Math.floor(hash(+pauser.m.id.slice(1), 9) * Math.max(1, chapAt(b, prog(pauser.m.id, b.id).pos || 0)));
+  const pauseCh = pauser ? Math.floor(hash(+pauser.m.id.slice(1), 9) * Math.max(1, chapAt(b, prog(pauser.m.id, b.id).pos || 0))) : 0;
   const myLong = Object.entries(mine).sort((a, z) => z[1] - a[1])[0];
   const chName = i => `Cap. ${i + 1}${chs[i] ? ' · ' + esc(chs[i].t.replace(/^[IVXLC]+\.\s*/, '')) : ''}`;
   const facts = [
-    slow && ['Onde o clube mais demorou', chName(slow.i), `~${fmtTime(slow.min)} em média`],
-    fast && ['Lido mais rápido', chName(fast.i), `~${fmtTime(fast.min)} em média`],
+    !CLOUD && slow && ['Onde o clube mais demorou', chName(slow.i), `~${fmtTime(slow.min)} em média`],
+    !CLOUD && fast && ['Lido mais rápido', chName(fast.i), `~${fmtTime(fast.min)} em média`],
     talk && ['Capítulo mais comentado', chName(+talk[0]), `${talk[1]} marcações e respostas`],
-    pauser && ['Pausa mais longa numa página', `${esc(pauser.m.name)} · ${chName(pauseCh)}`, `parou ~${Math.round(8 + pauser.h * 30)} min`],
+    !CLOUD && pauser && ['Pausa mais longa numa página', `${esc(pauser.m.name)} · ${chName(pauseCh)}`, `parou ~${Math.round(8 + pauser.h * 30)} min`],
     myLong && ['Seu capítulo mais demorado', chName(+myLong[0]), fmtTime(myLong[1] / 60000)],
   ].filter(Boolean);
   const ticks = [0, .25, .5, .75, 1].map(f => ({ f, ch: chapAt(b, f * total * .999) + 1 }));
@@ -484,7 +526,7 @@ function viewTimeline() {
     <section class="tlx" id="tlx">
       <div class="tlx-top">
         <div class="tlx-when"><b id="tldate">Agora</b><span id="tlday" class="muted small">ao vivo</span></div>
-        <div class="tlx-ctl"><button class="tlx-play" id="tlplay" aria-label="Reproduzir o mês">${ic('play')}</button><button class="tlx-speed" id="tlspd" aria-label="Velocidade">1×</button></div>
+        <div class="tlx-ctl"><button class="tlx-play" id="tlplay" aria-label="Reproduzir o mês">${ic('play')}</button><button class="tlx-speed" id="tlspd" aria-label="Velocidade">1×</button><button class="tlx-speed" id="tlfs" aria-label="Tela cheia">${ic('full')}</button></div>
       </div>
       <div class="tlx-stage" id="tlstage">
         <div class="tlx-world" id="tlworld">
@@ -505,7 +547,7 @@ function viewTimeline() {
     </section>
     <div class="sec"><h2>Curiosidades da leitura</h2></div>
     <div class="facts">${facts.map(([k, v, d]) => `<div class="card fact"><span class="muted tiny">${k}</span><b>${v}</b><span class="small muted">${d}</span></div>`).join('')}</div>
-    <p class="tiny muted">Tempos do grupo e pausas são de exemplo neste protótipo; os seus são medidos de verdade enquanto você lê.</p>`);
+    <p class="tiny muted">${CLOUD ? 'Seu tempo de leitura é medido enquanto você lê e só você vê.' : 'Tempos do grupo e pausas são de exemplo neste protótipo; os seus são medidos de verdade enquanto você lê.'}</p>`);
   bindTabs();
   const start = S.club.started, span = Date.now() - start, days = Math.max(1, Math.round(span / 864e5));
   const stage = $('#tlstage'), world = $('#tlworld'), bub = $('#tlbub'), zoomEl = $('#tlzoom');
@@ -553,6 +595,7 @@ function viewTimeline() {
     tlRaf = requestAnimationFrame(step);
   };
   $('#tlplay').onclick = () => { if (zoomed) unzoom(); if (playing) return setPlay(false); if (T >= 1) draw(0); setPlay(true); };
+  $('#tlfs').onclick = () => toggleFull($('.tlx'));
   $('#tlspd').onclick = e => { speed = { 1: 2, 2: 4, 4: 1 }[speed]; e.currentTarget.textContent = speed + '×'; };
   $('#tlrange').oninput = e => { setPlay(false); const t = e.target.value / 1000; draw(t, t > T); };
   // arrastar com o dedo no palco = voltar/avançar no tempo
@@ -591,18 +634,18 @@ let tlRaf;
 function viewShelf() {
   shell(`<div class="sec" style="margin-top:8px"><h2>Estante do clube</h2><span class="muted small">${S.books.length} livros</span></div>
     <div class="shelf">${S.books.map(b => `<button data-b="${b.id}">${cover(b, b.id === S.monthBook ? '<span class="ribbon">DO MÊS</span>' : '')}<div class="meta"><b>${esc(b.title)}</b><span class="muted">${esc(b.month || 'Na estante')}</span></div></button>`).join('')}</div>
-    <p class="tiny muted" style="margin-top:22px">Só livros de domínio público. Os livros anteriores são exemplos; neste protótipo só Dom Casmurro e os EPUBs que o administrador enviar abrem no leitor.</p>`);
+    <p class="tiny muted" style="margin-top:22px">${CLOUD ? 'Só livros de domínio público.' : 'Só livros de domínio público. Os livros anteriores são exemplos; neste protótipo só Dom Casmurro e os EPUBs que o administrador enviar abrem no leitor.'}</p>`);
   $('.shelf').onclick = e => { const t = e.target.closest('[data-b]'); if (t) showBook(t.dataset.b); };
 }
 function showBook(id) {
-  const b = book(id), can = !!(b.src || b.idb), p = prog(S.me, id);
+  const b = book(id), can = !!(b.src || b.idb || b.filePath), p = prog(S.me, id);
   const done = S.members.filter(m => prog(m.id, id).pct >= 100).length;
   const s = sheet(`<div style="display:grid;grid-template-columns:110px minmax(0,1fr);gap:16px;align-items:start"><div style="font-size:15px">${cover(b)}</div>
     <div><h3>${esc(b.title)}</h3><div class="muted">${esc(b.author)}${b.year ? `, ${b.year}` : ''}</div><div class="small muted" style="margin-top:6px">${esc(b.month || 'Na estante')}${b.meta ? ` · ${b.meta.ch.length} capítulos · ~${fmtTime(b.meta.total / CPM)} de leitura` : ''}</div></div></div>
     ${b.blurb ? `<p>${esc(b.blurb)}</p>` : ''}
     ${p.pct ? `<div class="kpi"><span>Seu progresso</span><b>${Math.floor(p.pct)}%</b></div><div class="bar" style="margin-bottom:14px"><i style="width:${p.pct}%"></i></div>` : ''}
     ${done ? `<p class="small muted">${done} ${done > 1 ? 'membros terminaram' : 'membro terminou'}.</p>` : ''}
-    ${can ? `<button class="btn wide" id="rd">${p.pct ? 'Continuar lendo' : 'Abrir no leitor'}</button>` : '<p class="small muted">O arquivo deste livro não está neste protótipo.</p>'}
+    ${can ? `<button class="btn wide" id="rd">${p.pct ? 'Continuar lendo' : 'Abrir no leitor'}</button>` : `<p class="small muted">${CLOUD ? 'O arquivo deste livro ainda não foi enviado.' : 'O arquivo deste livro não está neste protótipo.'}</p>`}
     ${S.admin && can && id !== S.monthBook ? '<button class="btn ghost wide" id="mk" style="margin-top:10px">Definir como livro do mês</button>' : ''}`);
   $('#rd', s) && ($('#rd', s).onclick = () => { closeSheet(true); openReader(id); });
   $('#mk', s) && ($('#mk', s).onclick = () => setMonth(id));
@@ -610,7 +653,7 @@ function showBook(id) {
 function setMonth(id) {
   const b = book(id); S.monthBook = id;
   b.month ||= new Date().toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }).replace(/^./, c => c.toUpperCase()).replace(' de ', ' ');
-  S.notices.push({ id: uid(), icon: 'book', t: `Novo livro do mês: ${b.title}`, d: `Escolhido por ${me().name}.`, at: Date.now() });
+  S.notices.unshift({ id: uid(), icon: 'book', t: `Novo livro do mês: ${b.title}`, d: `Escolhido por ${me().name}.`, at: Date.now(), shared: true });
   save(); closeSheet(); render(); toast(`${esc(b.title)} agora é o livro do mês.`);
 }
 
@@ -618,22 +661,25 @@ function setMonth(id) {
 function viewAdmin() {
   if (!S.admin) { go('inicio'); return; }
   const link = `${location.origin}${location.pathname}#convite-${S.club.code}`;
+  const memRow = m => CLOUD
+    ? `<div class="mem" style="grid-template-columns:auto minmax(0,1fr) auto">${av(m)}<div><b>${esc(m.name)}</b><div class="tiny muted">${m.role === 'admin' ? 'Administrador' : 'Membro'} · visto ${ago(m.seen || Date.now())}</div></div>${m.id === S.me ? '<span class="tiny muted">você</span>' : `<div class="row" style="gap:4px;flex-wrap:nowrap"><button class="btn sm ghost" data-role="${m.id}">${m.role === 'admin' ? 'Tirar admin' : 'Tornar admin'}</button><button class="ib" data-rm="${m.id}" aria-label="Remover ${esc(m.name)}">${ic('trash')}</button></div>`}</div>`
+    : `<div class="mem" style="grid-template-columns:auto minmax(0,1fr) auto">${av(m)}<div><input class="f" data-nm="${m.id}" value="${esc(m.name)}" aria-label="Nome de ${esc(m.name)}" maxlength="40" style="min-height:40px"></div>${m.id === S.me ? '<span class="tiny muted">você</span>' : `<button class="ib" data-rm="${m.id}" aria-label="Remover ${esc(m.name)}">${ic('trash')}</button>`}</div>`;
   shell(`<div class="adm">
     <div class="sec" style="margin-top:8px"><h2>Administração</h2></div>
     <div class="card"><b>Subir livro</b><p class="small muted" style="margin:4px 0 12px">Só domínio público. O arquivo é aberto e conferido aqui mesmo.</p>
       <label class="drop" for="up">${ic('upload').replace('<svg', '<svg style="width:28px;height:28px;margin:0 auto 6px;display:block"')}<b>Escolher livro</b><div class="small muted" id="upmsg">EPUB, PDF, MOBI ou TXT · ou arraste para cá</div><input type="file" id="up" accept="${Formats.ACCEPT}"></label></div>
     <div class="sec"><h2>Livro do mês</h2></div>
-    <div class="card"><div class="row"><select class="f" id="mb">${S.books.filter(b => b.src || b.idb).map(b => `<option value="${b.id}" ${b.id === S.monthBook ? 'selected' : ''}>${esc(b.title)} — ${esc(b.author)}</option>`).join('')}</select><button class="btn sm" id="mbs">Trocar</button></div></div>
+    <div class="card"><div class="row"><select class="f" id="mb">${S.books.filter(b => b.src || b.idb || b.filePath).map(b => `<option value="${b.id}" ${b.id === S.monthBook ? 'selected' : ''}>${esc(b.title)} — ${esc(b.author)}</option>`).join('')}</select><button class="btn sm" id="mbs">Trocar</button></div></div>
     <div class="sec"><h2>Encontro</h2></div>
     <div class="card"><div class="row"><input class="f" type="date" id="md" value="${S.club.meet.date}"><input class="f" type="time" id="mt" value="${S.club.meet.time}" style="max-width:130px"></div>
       <input class="f" id="mp" style="margin-top:10px" value="${esc(S.club.meet.place)}" placeholder="Local"><button class="btn sm" id="ms" style="margin-top:10px">Salvar encontro</button></div>
     <div class="sec"><h2>Aviso para o grupo</h2></div>
     <div class="card"><textarea class="f" id="nt" placeholder="Ex.: Quem já passou do capítulo 60, cuidado com spoilers!" maxlength="280"></textarea><button class="btn sm" id="nts" style="margin-top:10px">Publicar aviso</button></div>
     <div class="sec"><h2>Convite</h2></div>
-    <div class="card"><div class="code" id="cd">${esc(S.club.code)}</div><p class="small muted">Mande o código ou o link. Só entra quem tem o convite.</p>
-      <div class="row"><button class="btn sm slate" id="cp">${ic('copy')} Copiar convite</button><button class="btn sm ghost" id="ng">Gerar novo código</button></div></div>
+    ${CLOUD ? '<div class="card" id="invs"><p class="small muted">Carregando convites…</p></div>' : `<div class="card"><div class="code" id="cd">${esc(S.club.code)}</div><p class="small muted">Mande o código ou o link. Só entra quem tem o convite.</p>
+      <div class="row"><button class="btn sm slate" id="cp">${ic('copy')} Copiar convite</button><button class="btn sm ghost" id="ng">Gerar novo código</button></div></div>`}
     <div class="sec"><h2>Membros</h2><span class="muted small">${S.members.length}</span></div>
-    <div class="card">${S.members.map(m => `<div class="mem" style="grid-template-columns:auto minmax(0,1fr) auto">${av(m)}<div><input class="f" data-nm="${m.id}" value="${esc(m.name)}" aria-label="Nome de ${esc(m.name)}" maxlength="40" style="min-height:40px"></div>${m.id === S.me ? '<span class="tiny muted">você</span>' : `<button class="ib" data-rm="${m.id}" aria-label="Remover ${esc(m.name)}">${ic('trash')}</button>`}</div>`).join('')}</div>
+    <div class="card">${S.members.map(memRow).join('')}</div>
   </div>`);
   const up = $('#up'), drop = $('.drop');
   const handle = async f => {
@@ -644,8 +690,10 @@ function viewAdmin() {
     try {
       const buf = await f.arrayBuffer(); const bk = await Formats.openBuffer(buf.slice(0), type, f.name);
       if (!bk.chapters.length) throw new Error('vazio');
-      const id = 'b' + uid(); await idb.put(id, buf);
-      S.books.push({ id, type, coverImg: bk.cover, title: (bk.title || f.name).slice(0, 120), author: (bk.author || 'Autor desconhecido').slice(0, 80), idb: true, color: COLORS[S.books.length % COLORS.length] });
+      const id = uid(), info = { id, type, coverImg: bk.cover, title: (bk.title || f.name).slice(0, 120), author: (bk.author || 'Autor desconhecido').slice(0, 80), color: COLORS[S.books.length % COLORS.length] };
+      if (CLOUD) { msg.textContent = 'Enviando para o clube…'; info.filePath = await cloud.upload(id, type, buf.slice(0)); await idb.put(id, buf).catch(() => { }); }
+      else { await idb.put(id, buf); info.idb = true; }
+      S.books.push(info);
       save(); toast(`"${esc(bk.title)}" foi para a estante (${bk.chapters.length} capítulos).`); viewAdmin();
     } catch (e) { console.error(e); msg.textContent = /DRM|Huffman|PDF|MOBI|selecionável/.test(e.message) ? e.message : 'Não consegui abrir este arquivo. Ele pode estar protegido (DRM) ou danificado.'; }
   };
@@ -654,7 +702,8 @@ function viewAdmin() {
   drop.ondrop = e => { e.preventDefault(); handle(e.dataTransfer.files[0]); };
   $('#mbs').onclick = () => $('#mb').value !== S.monthBook && setMonth($('#mb').value);
   $('#ms').onclick = () => { S.club.meet = { date: $('#md').value || S.club.meet.date, time: $('#mt').value || S.club.meet.time, place: $('#mp').value.trim().slice(0, 80) || 'Local a combinar' }; save(); toast('Encontro salvo.'); };
-  $('#nts').onclick = () => { const t = $('#nt').value.trim(); if (!t) return; S.notices.push({ id: uid(), icon: 'bell', t: `Aviso de ${me().name}`, d: t.slice(0, 280), at: Date.now() }); save(); $('#nt').value = ''; toast('Aviso publicado para o grupo.'); };
+  $('#nts').onclick = () => { const t = $('#nt').value.trim(); if (!t) return; S.notices.unshift({ id: uid(), icon: 'bell', t: `Aviso de ${me().name}`, d: t.slice(0, 280), at: Date.now(), shared: true }); save(); $('#nt').value = ''; toast('Aviso publicado para o grupo.'); };
+  if (CLOUD) { adminCloud(); return; }
   $('#cp').onclick = async () => { try { await navigator.clipboard.writeText(`Você foi convidado para o ${S.club.name}! Código: ${S.club.code}\n${link}`); toast('Convite copiado.'); } catch { toast('Não deu para copiar. Código: ' + esc(S.club.code)); } };
   $('#ng').onclick = () => { S.club.code = Array.from({ length: 8 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.random() * 31 | 0]).join(''); save(); $('#cd').textContent = S.club.code; toast('Novo código gerado. O antigo deixou de valer.'); };
   $$('[data-nm]').forEach(i => i.onchange = () => { const v = i.value.trim(); if (v) { mem(i.dataset.nm).name = v.slice(0, 40); save(); toast('Nome atualizado.'); } });
@@ -686,14 +735,17 @@ function showMark(id) {
       <div class="reacts">${rs}<button data-rmore aria-label="Mais emojis" class="more">${ic('plus')}</button></div>
       <div id="reps">${m.replies.map(r => `<div class="reply">${av(mem(r.userId), 'sm')}<div><b class="small">${esc(mem(r.userId).name)}</b> <span class="tiny muted">${ago(r.at)}</span><p>${esc(r.text)}</p></div></div>`).join('')}</div>
       <form id="rf" style="display:flex;gap:8px;margin-top:10px"><input class="f" id="rt" placeholder="Responder…" maxlength="300" autocomplete="off"><button class="btn" aria-label="Enviar resposta" style="padding:0 14px">${ic('send')}</button></form>
-      <div style="display:flex;gap:16px;margin-top:14px;flex-wrap:wrap"><button class="link" id="shm">${ic('share')} Compartilhar imagem</button>${R.open ? '' : `<button class="link" id="gm">Ir ao trecho</button>`}${m.userId === S.me ? `<button class="link" id="dl" style="color:#c0392b">Apagar marcação</button>` : ''}</div>`;
+      <div style="display:flex;gap:16px;margin-top:14px;flex-wrap:wrap"><button class="link" id="shm">${ic('share')} Compartilhar imagem</button>${R.open ? '' : `<button class="link" id="gm">Ir ao trecho</button>`}${m.userId === S.me || CLOUD && S.admin ? `<button class="link" id="dl" style="color:#c0392b">${m.userId === S.me ? 'Apagar marcação' : 'Apagar (admin)'}</button>` : ''}</div>`;
   };
   const s = sheet(`<div id="mk">${draw()}</div>`);
   const bind = () => {
     $('#rf', s).onsubmit = e => { e.preventDefault(); const t = $('#rt', s).value.trim(); if (!t) return; m.replies.push({ id: uid(), userId: S.me, text: t.slice(0, 300), at: Date.now() }); save(); redraw(); simReply(m); };
     $('#gm', s) && ($('#gm', s).onclick = () => gotoMark(id));
     $('#shm', s).onclick = () => shareMark(id);
-    $('#dl', s) && ($('#dl', s).onclick = () => { S.marks = S.marks.filter(x => x !== m); save(); closeSheet(); refreshAfterMarks(); toast('Marcação apagada.'); });
+    $('#dl', s) && ($('#dl', s).onclick = async () => {
+      if (m.userId !== S.me) { const b = $('#dl', s); if (!b.dataset.ok) { b.dataset.ok = 1; b.textContent = 'Toque de novo para apagar de todos'; return; } try { await cloud.admin.removeMark(m.id); } catch (e) { console.warn(e); return toast('Não deu para apagar agora.'); } }
+      S.marks = S.marks.filter(x => x !== m); save(); closeSheet(); refreshAfterMarks(); toast('Marcação apagada.');
+    });
   };
   const redraw = () => { $('#mk', s).innerHTML = draw(); bind(); refreshAfterMarks(true); };
   s.addEventListener('click', e => { if (e.target.closest('[data-rmore]')) { emojiPicker(k => { const a = m.reactions[k] ||= []; if (!a.includes(S.me)) a.push(S.me); save(); burst(k); refreshAfterMarks(true); showMark(id); }); return; } const r = e.target.closest('[data-r]'); if (!r) return; const k = r.dataset.r, a = m.reactions[k] ||= []; const i = a.indexOf(S.me); i < 0 ? (a.push(S.me), burst(k)) : a.splice(i, 1); save(); redraw(); });
@@ -715,7 +767,7 @@ async function openReader(bid = S.monthBook, target) {
   el.innerHTML = `
     <div class="r-top"><button class="ib" id="rx" aria-label="Voltar">${ic('back')}</button>
       <div class="r-title"><b id="rct">${esc(b.title)}</b><span id="rcs">${esc(b.author)}</span></div>
-      <button class="ib" id="rpen" aria-label="Desenhar na página">${ic('pencil')}</button><button class="ib" id="rbm" aria-label="Marcar esta página" aria-pressed="false">${ic('bm')}</button><button class="ib" id="rtoc" aria-label="Capítulos e marcadores">${ic('list')}</button><button class="ib" id="rset" aria-label="Ajustes de leitura">${ic('aa')}</button></div>
+      <button class="ib" id="rfs" aria-label="Tela cheia">${ic('full')}</button><button class="ib" id="rbm" aria-label="Marcar esta página" aria-pressed="false">${ic('bm')}</button><button class="ib" id="rtoc" aria-label="Capítulos e marcadores">${ic('list')}</button><button class="ib" id="rset" aria-label="Ajustes de leitura">${ic('aa')}</button></div>
     <div class="r-grp" id="rgrp" title="Progresso do grupo"></div>
     <div class="r-view" id="rview"><div class="r-page" id="rpage"><div class="r-content" id="rc"></div></div><div class="r-ribbon" id="rrib"></div><button class="r-att" id="ratt" aria-live="polite"></button><div class="r-here" id="rhere" aria-live="polite"></div><div class="r-dim" id="rdim"></div><div class="r-load" id="rload">Abrindo o livro…</div></div>
     <div class="r-bot"><div class="meta"><button class="stat" id="rpg" aria-label="Trocar informação">&nbsp;</button><button class="stat" id="rpct" aria-label="Trocar informação">&nbsp;</button></div>
@@ -726,7 +778,7 @@ async function openReader(bid = S.monthBook, target) {
   if (location.hash !== '#ler') history.pushState(null, '', '#ler');
   $('#rx').onclick = () => closeReader();
   $('#rbm').onclick = toggleBookmark;
-  $('#rpen').onclick = () => drawMode(!R.drawing);
+  $('#rfs').onclick = () => toggleFull(R.el);
   $('#rauto').onclick = () => autoPanel();
   bindPinch();
   $('#rpg').onclick = () => { const o = ['chap', 'book', 'chleft', 'loc']; S.set.statL = o[(o.indexOf(S.set.statL) + 1) % o.length]; save(); afterMove(R.anchor); };
@@ -755,6 +807,7 @@ function closeReader(silent) {
   if (!R.open) return;
   if (R.drawing) drawMode(false);
   autoStop(true);
+  if (isFull()) (document.exitFullscreen || document.webkitExitFullscreen)?.call(document).catch?.(() => { });
   trackTime(); savePos(R.anchor); R.open = false; me() && (me().now = false); save();
   R.ro?.disconnect(); removeEventListener('keydown', onKey); document.removeEventListener('selectionchange', onSel);
   R.el.remove(); document.body.style.overflow = ''; hideSel(); closeSheet(true);
@@ -791,8 +844,11 @@ function onKey(e) { if (sheetEl || e.target.closest('input,textarea')) return; i
 function render1(ch) {
   R.ch = ch; const c = R.bk.chapters[ch], last = ch === R.bk.chapters.length - 1;
   const scroll = S.set.mode === 'scroll';
-  R.c.innerHTML = (scroll && ch > 0 ? `<p class="endch"><button class="btn sm ghost" data-chg="-1">${ic('back')} ${esc(R.bk.chapters[ch - 1].title)}</button></p>` : '') + c.html +
-    (scroll ? (last ? '<p class="endch">Fim</p>' : `<p class="endch"><button class="btn sm" data-chg="1">Próximo: ${esc(R.bk.chapters[ch + 1].title)}</button></p>`) : `<p class="endch">${last ? 'Fim' : '❦'}<span id="rsent"></span></p>`);
+  const bk = book(R.bid);
+  // a capa do livro é a primeira página (fica fora da contagem do texto, então não mexe nas marcações)
+  const cv = ch === 0 ? `<div class="r-cover r-x" role="img" aria-label="Capa de ${esc(bk.title)}">${cover(bk)}</div>` : '';
+  R.c.innerHTML = cv + (scroll && ch > 0 ? `<p class="endch r-x"><button class="btn sm ghost" data-chg="-1">${ic('back')} ${esc(R.bk.chapters[ch - 1].title)}</button></p>` : '') + c.html +
+    (scroll ? (last ? '<p class="endch r-x">Fim</p>' : `<p class="endch r-x"><button class="btn sm" data-chg="1">Próximo: ${esc(R.bk.chapters[ch + 1].title)}</button></p>`) : `<p class="endch r-x">${last ? 'Fim' : '❦'}<span id="rsent"></span></p>`);
   R.text = Epub.texts(R.c).map(t => t.nodeValue).join('');
   decorate();
   R.c.style.transform = '';
@@ -880,7 +936,7 @@ function offsetAtPoint(x, y) {
   if (document.caretRangeFromPoint) { const r = document.caretRangeFromPoint(x, y); node = r?.startContainer; off = r?.startOffset; }
   else if (document.caretPositionFromPoint) { const r = document.caretPositionFromPoint(x, y); node = r?.offsetNode; off = r?.offset; }
   if (ov) ov.style.pointerEvents = '';
-  if (node && R.c.contains(node) && node.nodeType === 3 && !node.parentNode.closest('.bdg')) return Epub.offsetOf(R.c, node, off);
+  if (node && R.c.contains(node) && node.nodeType === 3 && !node.parentNode.closest('.bdg,.r-x')) return Epub.offsetOf(R.c, node, off);
   return R.range ? R.range[0] : firstOffset();
 }
 function drawMode(on) {
@@ -1045,7 +1101,7 @@ function pageRange() {
   if (S.set.mode === 'paged') return [a, R.page + 1 < R.pages ? firstOffset(R.page + 1) : len + 1];
   const b = firstOffset(null, R.pageEl.clientHeight - 40); return [a, b > a ? b : len + 1];
 }
-window.__cdl = { R, S, show: (c, o) => show(c, o), firstOffset: () => firstOffset(), toOffset: o => toOffset(o), applySettings: () => applySettings() };
+window.__cdl = { R, get S() { return S; }, save: () => save(), get cloud() { return cloud; }, show: (c, o) => show(c, o), firstOffset: () => firstOffset(), toOffset: o => toOffset(o), applySettings: () => applySettings() };
 R.rerender = () => { const off = R.anchor ?? firstOffset(); render1(R.ch); toOffset(off); afterMove(off); };
 
 // virada de página com animação: deslizar, folhear (curl), esmaecer ou nenhuma
@@ -1835,7 +1891,7 @@ async function celebrate(bid = S.monthBook, auto) {
 
 /* ---------- simulação: o grupo "vivo" ---------- */
 function simTick() {
-  if (!S.me) return;
+  if (!S.me || CLOUD) return;
   const b = book(S.monthBook); if (!b.meta) return;
   const pool = S.members.filter(m => m.id !== S.me);
   if (Math.random() < .25) { const m = pool[Math.random() * pool.length | 0]; m.now = !m.now; }
@@ -1850,16 +1906,224 @@ function simTick() {
   if (R.open) { drawGroupStrip(); updatePresence(); } else if (route === 'grupo' && !sheetEl) viewGroup();
 }
 function simReply(m) {
-  if (m.userId !== S.me && Math.random() < .5) return;
+  if (CLOUD || m.userId !== S.me && Math.random() < .5) return;
   const others = S.members.filter(x => x.id !== S.me && x.now !== undefined);
   const who = others[Math.random() * others.length | 0]; if (!who) return;
   const lines = ['Boa observação!', 'Não tinha reparado nisso.', 'Vamos levar isso para o encontro.', 'Concordo totalmente.', 'Hmm, eu li de outro jeito…'];
   setTimeout(() => { m.replies.push({ id: uid(), userId: who.id, text: lines[Math.random() * lines.length | 0], at: Date.now() }); save(); toast(`${av(who, 'sm')} ${esc(who.name)} respondeu você`, true); }, 6000 + Math.random() * 6000);
 }
 
+/* ================= MODO NUVEM (Supabase) ================= */
+let myEmail = '', entryMode = '', recovering = false, uiStale = false, remoteT, needRe = false, structural = false;
+const EMOJI_OK = new Set([...REACTS, ...Object.values(EMOJIS).flat()]);
+const okEmail = v => v.length <= 200 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v);
+const loadScript = src => new Promise((ok, no) => { const el = document.createElement('script'); el.src = src; el.onload = ok; el.onerror = () => no(new Error('não carregou ' + src)); document.head.append(el); });
+
+// ganchos que o cloud.js usa para conversar com as telas
+const HOOKS = {
+  S: () => S,
+  emojiOk: e => EMOJI_OK.has(e),
+  resolve: m => { if (m.pos == null && LOADED[m.bookId]) LOADED[m.bookId].then(bk => resolveMarks(m.bookId, bk)).catch(() => { }); },
+  changed: info => onRemote(info),
+  notify: t => toast(esc(t)),
+  status: st => { document.body.dataset.sync = st; },
+  kicked: () => { toast('Sua conta não está mais no clube.'); logout(); },
+};
+
+function viewEntryCloud(mode = entryMode || (inviteCode ? 'convite' : 'entrar'), note = '') {
+  entryMode = ['fora', 'novasenha'].includes(mode) ? mode : '';
+  const tabs = `<div class="seg" role="tablist" aria-label="Entrar ou usar convite"><button type="button" role="tab" data-mode="entrar" aria-selected="${mode === 'entrar'}">Entrar</button><button type="button" role="tab" data-mode="convite" aria-selected="${mode === 'convite'}">Tenho convite</button></div>`;
+  const forms = {
+    entrar: `<form id="fa" novalidate>
+      <label class="l" for="em">E-mail</label><input class="f" id="em" type="email" autocomplete="email" inputmode="email" maxlength="200">
+      <label class="l" for="pw">Senha</label><input class="f" id="pw" type="password" autocomplete="current-password" maxlength="200">
+      <div class="err" id="er" role="alert"></div>
+      <button class="btn wide">Entrar ${ic('arrow')}</button>
+      <button type="button" class="link" data-mode="esqueci" style="display:block;margin:14px auto 0">Esqueci a senha</button></form>`,
+    convite: `<form id="fb" novalidate>
+      <label class="l" for="code">Código do convite</label><input class="f" id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="60" placeholder="Ex.: K7Q2M9XWTA" value="${esc(inviteCode)}">
+      <label class="l" for="nm">Seu nome</label><input class="f" id="nm" autocomplete="name" maxlength="40">
+      <label class="l" for="em">E-mail</label><input class="f" id="em" type="email" autocomplete="email" inputmode="email" maxlength="200">
+      <label class="l" for="pw">Crie uma senha</label><input class="f" id="pw" type="password" autocomplete="new-password" maxlength="200" placeholder="Mínimo de 8 caracteres">
+      <div class="err" id="er" role="alert"></div>
+      <button class="btn wide">Entrar no clube</button>
+      <p class="tiny muted" style="text-align:center">Vamos mandar um link de confirmação para o seu e-mail.</p></form>`,
+    esqueci: `<form id="fc" novalidate><p>Digite seu e-mail. Se ele tiver conta, chega um link para você criar uma senha nova.</p>
+      <label class="l" for="em">E-mail</label><input class="f" id="em" type="email" autocomplete="email" inputmode="email" maxlength="200">
+      <div class="err" id="er" role="alert"></div><button class="btn wide">Enviar link</button>
+      <button type="button" class="link" data-mode="entrar" style="display:block;margin:14px auto 0">Voltar</button></form>`,
+    novasenha: `<form id="fd" novalidate><p>Crie sua senha nova.</p>
+      <label class="l" for="pw">Senha nova</label><input class="f" id="pw" type="password" autocomplete="new-password" maxlength="200">
+      <label class="l" for="pw2">Repita a senha</label><input class="f" id="pw2" type="password" autocomplete="new-password" maxlength="200">
+      <div class="err" id="er" role="alert"></div><button class="btn wide">Salvar senha</button></form>`,
+    fora: `<div class="card"><p><b>Esta conta não está no clube.</b></p><p class="small muted">Se você saiu ou foi removido por engano, fale com o administrador.</p><button type="button" class="btn ghost wide" id="so">${ic('out')} Sair</button></div>`,
+    aviso: `<div class="card"><p>${note}</p><button type="button" class="btn ghost wide" data-mode="entrar">Ir para Entrar</button></div>`,
+  };
+  app.innerHTML = `<div class="entry">
+    <span class="logo" role="img" aria-label="Clube do Livro"></span>
+    <div class="hero" role="img" aria-label="Ilustração de uma leitora numa poltrona"></div>
+    <h1>Quem lê vive muitas vidas.</h1>
+    <div class="hand">Clube do Livro</div>
+    ${mode === 'entrar' || mode === 'convite' ? tabs : ''}
+    ${forms[mode] || forms.entrar}</div>`;
+  $$('[data-mode]', app).forEach(b => b.onclick = () => viewEntryCloud(b.dataset.mode));
+  const val = id => ($('#' + id)?.value || '').trim();
+  const err = t => { $('#er').textContent = t; };
+  const run = async (f, job) => { const b = $('button.btn', f); b.disabled = true; err(''); try { await job(); } catch (e) { if (!(e?.status >= 400 && e.status < 500)) console.warn(e); err(cloud.auth.msg(e)); } finally { if (b.isConnected) b.disabled = false; } };
+  $('#fa') && ($('#fa').onsubmit = e => {
+    e.preventDefault(); const email = val('em').toLowerCase(), pw = $('#pw').value;
+    if (!okEmail(email) || !pw) return err('Digite seu e-mail e sua senha.');
+    run(e.target, async () => { const { error } = await cloud.auth.signIn(email, pw); if (error) throw error; await enterCloud(); });
+  });
+  $('#fb') && ($('#fb').onsubmit = e => {
+    e.preventDefault();
+    const code = val('code').toUpperCase().replace(/^.*CONVITE-/, '').replace(/[^A-Z0-9]/g, ''), nm = val('nm').replace(/\s+/g, ' '), email = val('em').toLowerCase(), pw = $('#pw').value;
+    const bad = !/^[A-Z0-9]{6,20}$/.test(code) ? 'Digite o código do convite.' : nm.length < 2 ? 'Digite seu nome.' : !okEmail(email) ? 'Digite um e-mail válido.' : pw.length < 8 ? 'A senha precisa de pelo menos 8 caracteres.' : '';
+    if (bad) return err(bad);
+    run(e.target, async () => {
+      if (!await cloud.auth.checkInvite(code)) return err('Convite inválido, vencido ou esgotado. Peça um novo ao administrador.');
+      const { data, error } = await cloud.auth.signUp(email, pw, code, nm.slice(0, 40)); if (error) throw error;
+      inviteCode = '';
+      if (data.session) return enterCloud();
+      viewEntryCloud('aviso', `Pronto! Mandamos um link de confirmação para <b>${esc(email)}</b>. Abra o e-mail <b>neste aparelho</b> e toque no link para entrar. Se não chegar em alguns minutos, olhe o spam.`);
+    });
+  });
+  $('#fc') && ($('#fc').onsubmit = e => {
+    e.preventDefault(); const email = val('em').toLowerCase();
+    if (!okEmail(email)) return err('Digite um e-mail válido.');
+    run(e.target, async () => { const { error } = await cloud.auth.reset(email); if (error && /rate|too many/i.test(error.message)) throw error; viewEntryCloud('aviso', `Se <b>${esc(email)}</b> tiver conta, o link para criar a senha nova chega em instantes. Abra o e-mail neste aparelho.`); });
+  });
+  $('#fd') && ($('#fd').onsubmit = e => {
+    e.preventDefault(); const a = $('#pw').value, b = $('#pw2').value;
+    if (a.length < 8) return err('Use pelo menos 8 caracteres.');
+    if (a !== b) return err('As duas senhas não são iguais.');
+    run(e.target, async () => { const { error } = await cloud.auth.newPassword(a); if (error) throw error; recovering = false; entryMode = ''; toast('Senha nova salva.'); await enterCloud(); });
+  });
+  $('#so') && ($('#so').onclick = () => logout());
+}
+
+// há sessão: confere se a pessoa é do clube e baixa tudo
+let entering = null;
+function enterCloud() { return entering ||= doEnter().finally(() => { entering = null; }); }
+async function doEnter() {
+  if (recovering) return viewEntryCloud('novasenha');
+  const s = await cloud.auth.session();
+  if (!s) { S.me = null; return render(); }
+  if (S.me && S.me !== s.user.id) { S = blank(); fixState(); }
+  S.me = s.user.id; myEmail = s.user.email || '';
+  try {
+    if (!await cloud.start(S.me)) { S.me = null; saveLocal(); return viewEntryCloud('fora'); }
+  } catch (e) {
+    console.warn(e);
+    if (!S.members.some(m => m.id === S.me)) { S.me = null; return viewEntryCloud('aviso', 'Não consegui falar com o servidor agora. Confira a internet e tente de novo.'); }
+    toast('Sem conexão: mostrando o que estava salvo neste aparelho.');
+  }
+  fixState(); saveLocal(); entryMode = '';
+  if (book(S.monthBook)) { try { await loadBook(S.monthBook); } catch (e) { console.warn(e); } }
+  if (location.hash === '' || location.hash === '#') history.replaceState(null, '', '#inicio');
+  render();
+}
+async function logout() {
+  if (R.open) closeReader(true);
+  try { await cloud?.auth.signOut(); } catch (e) { console.warn(e); }
+  try { localStorage.removeItem(KEY); } catch { }
+  S = blank(); fixState(); myEmail = ''; entryMode = 'entrar';
+  history.replaceState(null, '', location.pathname); render();
+}
+async function bootCloud() {
+  try { await loadScript('vendor/supabase.js'); cloud = window.CDLCloud(CFG, HOOKS); }
+  catch (e) { console.error(e); $('#splash')?.remove(); app.innerHTML = '<div class="entry"><span class="logo" role="img" aria-label="Clube do Livro"></span><p class="lead">Não consegui abrir o app. Confira a internet e recarregue a página.</p></div>'; return; }
+  cloud.auth.on((ev, session) => {
+    // nada de chamar o Supabase aqui dentro: só agenda
+    if (ev === 'PASSWORD_RECOVERY') { recovering = true; setTimeout(() => viewEntryCloud('novasenha')); }
+    else if (ev === 'SIGNED_IN' && session && session.user.id !== S.me && !recovering) setTimeout(enterCloud);
+    else if (ev === 'SIGNED_OUT' && S.me) setTimeout(() => { S = blank(); fixState(); render(); });
+  });
+  const q = new URLSearchParams(location.search), hq = new URLSearchParams(location.hash.replace(/^#/, ''));
+  const linkErr = q.get('error_description') || hq.get('error_description');
+  let s = null;
+  try { s = await cloud.auth.session(); } catch (e) { console.warn(e); }
+  if (location.search || linkErr) history.replaceState(null, '', location.pathname + (linkErr ? '' : location.hash));
+  $('#splash')?.remove();
+  if (linkErr && !s) return viewEntryCloud('aviso', 'Esse link expirou ou já foi usado. Entre com e-mail e senha, ou peça um link novo em "Esqueci a senha".');
+  if (recovering) return viewEntryCloud('novasenha');
+  if (s) return enterCloud();
+  S.me = null; render();
+}
+
+// mudanças do grupo chegando em tempo real
+function onRemote(info) {
+  saveLocal();
+  const live = S.set.live && S.me;
+  const who = id => mem(id), name = id => esc(who(id).name);
+  if (live) {
+    if (info.mark && info.mark.userId !== S.me && !isSpoiler(info.mark)) toast(`${av(who(info.mark.userId), 'sm')} ${name(info.mark.userId)} ${info.mark.link && info.mark.type === 'comment' ? 'compartilhou um vídeo' : VERB[info.mark.type] || 'marcou um trecho'}`, true);
+    else if (info.reply && info.reply.reply.userId !== S.me && (info.reply.mark.userId === S.me || info.reply.mark.replies.some(r => r.userId === S.me))) toast(`${av(who(info.reply.reply.userId), 'sm')} ${name(info.reply.reply.userId)} respondeu: “${esc(info.reply.reply.text.slice(0, 50))}”`, true);
+    else if (info.react && info.react.mark.userId === S.me && info.react.user !== S.me) toast(`${av(who(info.react.user), 'sm')} ${name(info.react.user)} reagiu ${esc(info.react.emoji)} à sua marcação`, true);
+    else if (info.notice) toast(`${ic('bell')} ${esc(info.notice.t)}`, true);
+    else if (info.joined) toast(`${av(info.joined, 'sm')} ${esc(info.joined.name)} entrou no clube!`, true);
+  }
+  if (R.open && ['marks', 'reactions', 'replies'].includes(info.t)) needRe = true;
+  if (['profiles', 'books', 'club'].includes(info.t)) structural = true;
+  clearTimeout(remoteT); remoteT = setTimeout(refreshUI, 300);
+}
+function refreshUI() {
+  if (!S.me) return;
+  if (!book(S.monthBook) || (route === 'admin' && !S.admin)) { uiStale = false; return render(); }
+  if (R.open) {
+    if (needRe && getSelection().isCollapsed && !R.drawing && !sheetEl && !$('#rauto.on, .r-autobar')) { needRe = false; R.rerender(); }
+    drawGroupStrip(); updatePresence(); return;
+  }
+  if (route === 'admin' && !structural) return; // não recarrega convites a cada página virada pelos outros
+  structural = false;
+  const typing = document.activeElement?.matches('input,textarea,select');
+  if (sheetEl || typing || (route === 'atividade' && actTab === 'linha')) { uiStale = true; return; }
+  uiStale = false;
+  const y = scrollY; render(); scrollTo(0, y);
+}
+
+// administração no modo nuvem: convites e membros
+function adminCloud() {
+  const base = location.origin + location.pathname;
+  const fill = async () => {
+    const el = $('#invs'); if (!el) return;
+    try {
+      const list = (await cloud.admin.invites()).filter(i => /^[A-Z0-9]{6,20}$/.test(i.code));
+      const ok = i => i.active && i.uses < i.max_uses && (!i.expires_at || Date.parse(i.expires_at) > Date.now());
+      const live = list.filter(ok);
+      el.innerHTML = (live.length ? live.map(i => `<div class="inv"><div class="code">${esc(i.code)}</div><div class="tiny muted">${+i.uses} de ${+i.max_uses} usos · vale até ${i.expires_at ? new Date(i.expires_at).toLocaleDateString('pt-BR') : 'sem prazo'}</div>
+          <div class="row" style="margin-top:8px"><button class="btn sm slate" data-cp="${esc(i.code)}">${ic('copy')} Copiar convite</button><button class="btn sm ghost" data-off="${esc(i.code)}">Desativar</button></div></div>`).join('') : '<p class="small muted">Nenhum convite valendo agora.</p>')
+        + `<p class="small muted">Mande o código ou o link. Cada convite vale 30 dias e até 30 pessoas; desative quando todo mundo tiver entrado.</p><button class="btn sm" id="ninv">${ic('plus')} Criar convite</button>`;
+    } catch (e) { console.warn(e); el.innerHTML = '<p class="small muted">Não consegui carregar os convites. Confira a internet.</p>'; }
+  };
+  fill();
+  $('#invs').onclick = async e => {
+    const cp = e.target.closest('[data-cp]'), off = e.target.closest('[data-off]'), nw = e.target.closest('#ninv');
+    try {
+      if (cp) { const c = cp.dataset.cp; try { await navigator.clipboard.writeText(`Você foi convidado para o ${S.club.name}! Código: ${c}\n${base}#convite-${c}`); toast('Convite copiado.'); } catch { toast('Não deu para copiar. Código: ' + esc(c)); } }
+      else if (off) { if (!off.dataset.ok) { off.dataset.ok = 1; off.textContent = 'Toque de novo'; return; } await cloud.admin.setInvite(off.dataset.off, false); toast('Convite desativado.'); fill(); }
+      else if (nw) { nw.disabled = true; const c = await cloud.admin.createInvite(); toast(`Novo convite: ${esc(c)}`); fill(); }
+    } catch (x) { console.warn(x); toast('Não deu certo agora. Tente de novo.'); if (nw) nw.disabled = false; }
+  };
+  $('main').onclick = async e => {
+    const rl = e.target.closest('[data-role]'), rm = e.target.closest('[data-rm]');
+    if (!rl && !rm) return;
+    const m = mem((rl || rm).dataset.role || (rl || rm).dataset.rm);
+    try {
+      if (rl) { const to = m.role === 'admin' ? 'member' : 'admin'; await cloud.admin.setRole(m.id, to); m.role = to; saveLocal(); toast(to === 'admin' ? `${esc(m.name)} agora é administrador.` : `${esc(m.name)} não é mais administrador.`); viewAdmin(); }
+      else {
+        if (!rm.dataset.ok) { rm.dataset.ok = 1; rm.style.color = '#c0392b'; rm.setAttribute('aria-label', 'Toque de novo para confirmar'); toast(`Toque de novo para remover ${esc(m.name)}. As marcações dessa pessoa também saem.`); return; }
+        await cloud.admin.removeMember(m.id);
+        S.members = S.members.filter(x => x.id !== m.id); S.marks = S.marks.filter(x => x.userId !== m.id); saveLocal(); viewAdmin(); toast(`${esc(m.name)} foi removido do clube.`);
+      }
+    } catch (x) { console.warn(x); toast(/ultimo_admin/.test(x.message) ? 'O clube precisa de pelo menos um administrador.' : 'Não deu certo agora. Tente de novo.'); }
+  };
+}
+
 /* ---------- roteador ---------- */
 function render() {
-  if (!S.me) { if (R.open) closeReader(true); viewEntry(); return; }
+  if (!S.me) { if (R.open) closeReader(true); CLOUD ? viewEntryCloud() : viewEntry(); return; }
+  if (!book(S.monthBook)) { if (R.open) closeReader(true); route = location.hash.slice(1) === 'admin' && S.admin ? 'admin' : 'inicio'; if (route === 'admin') return viewAdmin(); shell(`<div class="card" style="margin-top:24px"><h3>A estante está vazia</h3><p class="muted">${S.admin ? 'Suba o primeiro livro em Administração (engrenagem lá em cima).' : 'O administrador ainda vai escolher o primeiro livro.'}</p></div>`); return; }
   const h = location.hash.slice(1);
   if (h === 'ler') { if (!R.open) openReader(); return; }
   if (R.open) closeReader(true);
@@ -1874,7 +2138,11 @@ addEventListener('hashchange', () => { closeSheet(true); render(); });
 let inviteCode = '';
 if (location.hash.startsWith('#convite-')) { inviteCode = decodeURIComponent(location.hash.slice(9)).toUpperCase().slice(0, 20); history.replaceState(null, '', location.pathname); }
 
+// app instalável e offline (só no site publicado; nunca no modo de prévia)
+if ('serviceWorker' in navigator && window.self === window.top && location.protocol === 'https:' && (CLOUD || /\.github\.io$/.test(location.hostname)) || localStorage.getItem('cdl.sw') === '1')
+  addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(e => console.warn('sw', e)));
 (async () => {
+  if (CLOUD) return bootCloud();
   try { await loadBook(S.monthBook); } catch (e) { console.warn(e); }
   $('#splash')?.remove();
   render();

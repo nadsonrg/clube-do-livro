@@ -139,7 +139,7 @@ window.Epub = (() => {
 
   /* ---------- texto <-> DOM ---------- */
   function texts(root) {
-    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => n.parentNode.closest('.bdg') ? 2 : 1 });
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => n.parentNode.closest('.bdg,.r-x') ? 2 : 1 });
     const a = []; let n; while ((n = w.nextNode())) a.push(n); return a;
   }
   function offsetOf(root, node, off) {

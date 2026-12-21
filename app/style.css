@@ -733,3 +733,30 @@ mark.t-draw { background: none !important; box-shadow: none !important; text-dec
 /* no leitor, o aviso não cobre o alerta de atenção nem a barra de desenho */
 body:has(#ratt.on) .toast, body:has(#rdtools) .toast, body:has(#rautobar) .toast { bottom: calc(170px + env(safe-area-inset-bottom)); }
 .sheet .att-sheet { margin-top: 30px; }
+
+/* ---------- v4: capa como 1ª página, tela cheia ---------- */
+.r-cover { display: flex; align-items: center; justify-content: center; padding: 8px 0; break-after: column; -webkit-column-break-after: always; }
+.paged .r-cover { height: var(--ch); box-sizing: border-box; }
+.scroll .r-cover { min-height: 70vh; margin-bottom: 28px; }
+.r-cover .cover { height: min(100%, 640px); width: auto; aspect-ratio: 2 / 3; max-width: 100%; font-size: clamp(12px, 2.6vh, 22px); box-shadow: 0 18px 40px rgba(38,35,32,.28); border-radius: 6px; }
+.scroll .r-cover .cover { height: 62vh; }
+.scroll .r-cover .cover.img { height: 62vh; }
+.r-cover .cover.img img { width: 100%; height: 100%; object-fit: cover; }
+.steps { padding-left: 20px; line-height: 1.6; }
+#reader:fullscreen, #reader:-webkit-full-screen { width: 100%; height: 100%; }
+.tlx:fullscreen { background: var(--bg, #F5EFE6); padding: 24px; overflow: auto; display: flex; flex-direction: column; justify-content: center; }
+.tlx:fullscreen #tlstage { height: min(70vh, 560px); }
+.tlx-speed svg{width:18px;height:18px;vertical-align:middle}
+.r-cover .cover.img { aspect-ratio: auto; width: 100%; height: 100%; max-height: 640px; background: none; box-shadow: none; display: flex; align-items: center; justify-content: center; }
+.r-cover .cover.img img { width: auto; height: 100%; max-width: 100%; object-fit: contain; border-radius: 4px; box-shadow: 0 18px 40px rgba(38,35,32,.28); }
+
+/* ---------- modo nuvem: entrada, convites, sincronização ---------- */
+.seg button[aria-selected=true]{background:var(--card);box-shadow:var(--shadow);color:var(--acc)}
+.entry .seg{background:color-mix(in srgb,currentColor 8%,transparent);margin:6px 0 4px}
+.entry form > p{margin:12px 0 0}
+.entry .card p:first-child{margin-top:0}
+.inv{padding:10px 0 14px;border-bottom:1px solid var(--line)}
+.inv + p{margin-top:12px}
+.inv .code{font-size:18px;padding:8px;margin-bottom:4px;user-select:all;-webkit-user-select:all}
+#prof{position:relative}
+body[data-sync=pendente] #prof::after,body[data-sync=offline] #prof::after{content:'';position:absolute;right:3px;top:3px;width:10px;height:10px;border-radius:50%;background:#d4a017;border:2px solid var(--bg)}
