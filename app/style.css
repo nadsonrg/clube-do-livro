@@ -1063,8 +1063,9 @@ body[data-sync=pendente] #prof::after,body[data-sync=offline] #prof::after{conte
 .g-th{position:relative;width:var(--tw);height:var(--th);padding:0;border:1.5px solid var(--rline);border-radius:6px;overflow:hidden;background:var(--rbg);cursor:pointer;box-shadow:0 4px 14px rgb(0 0 0/.25);transition:transform .15s}
 .g-th:active{transform:scale(.96)}
 .g-th.here{border:3px solid var(--acc);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 30%,transparent),0 6px 18px rgb(0 0 0/.3)}
-.g-pg{position:absolute;left:0;top:0;transform-origin:0 0;overflow:hidden;padding:var(--pv) 0;pointer-events:none;box-sizing:border-box}
-.g-in{display:block;column-width:var(--cw);column-gap:calc(var(--rm)*2);column-fill:auto}
+.g-pg{position:absolute;left:0;top:0;transform-origin:0 0;overflow:hidden;pointer-events:none;background:var(--rbg)}
+.g-in{display:block;box-sizing:content-box;padding:0;column-width:var(--cw);column-gap:calc(var(--rm)*2);column-fill:auto;-webkit-column-fill:auto}
+.g-th:focus-visible{outline:3px solid var(--acc);outline-offset:3px}
 .g-in mark{background:none}
 .g-bm{position:absolute;right:10%;top:-2px;width:10px;height:18px;background:var(--acc);clip-path:polygon(0 0,100% 0,100% 100%,50% 75%,0 100%)}
 .g-n{font-size:12px;color:var(--rsoft);font-variant-numeric:tabular-nums}

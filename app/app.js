@@ -2075,7 +2075,7 @@ function showPageGrid() {
   if (!R.bk || $('#rgrid')) return;
   const bk = book(R.bid), W = R.view.clientWidth, H = R.view.clientHeight;
   const cols = Math.max(3, Math.min(5, Math.floor(W / 200))), gap = W < 500 ? 12 : 18;
-  const tw = Math.floor((Math.min(W, 1100) - 32 - gap * (cols - 1)) / cols), th = Math.round(tw * H / W), k = tw / W;
+  const tw = Math.floor((Math.min(W, 1100) - 32 - gap * (cols - 1)) / cols), th = Math.round(tw * H / W), k = tw / W * .86, ox = (tw - W * k) / 2, oy = (th - H * k) / 2;
   const paged = S.set.mode === 'paged', cpp = R.cpp || 1200, bms = S.bm.filter(x => x.bookId === R.bid);
   const g = document.createElement('div'); g.id = 'rgrid'; g.setAttribute('role', 'dialog'); g.setAttribute('aria-label', 'Páginas do livro');
   g.style.setProperty('--tw', tw + 'px'); g.style.setProperty('--th', th + 'px'); g.style.setProperty('--gap', gap + 'px'); g.style.setProperty('--cols', cols);
@@ -2086,7 +2086,7 @@ function showPageGrid() {
   // "fantasma": a página em tamanho real voando de/para uma miniatura
   const fly = (th, out, done) => {
     if (reduce || !th) return done?.();
-    const pr = R.el.getBoundingClientRect(), vr = R.view.getBoundingClientRect(), tr = th.getBoundingClientRect();
+    const pr = R.el.getBoundingClientRect(), vr = R.view.getBoundingClientRect(), tr = th.querySelector('.g-pg').getBoundingClientRect();
     const gh = document.createElement('div'); gh.className = 'g-ghost';
     gh.innerHTML = th.querySelector('.g-pg').outerHTML;
     const pg = gh.firstChild; pg.style.transform = 'none';
@@ -2104,8 +2104,10 @@ function showPageGrid() {
   const probe = document.createElement('div'); probe.className = 'g-probe paged';
   probe.style.cssText = `width:${W}px;height:${R.pageEl.clientHeight}px;padding:${getComputedStyle(R.pageEl).padding}`;
   probe.innerHTML = '<div class="r-content"></div>'; g.append(probe);
-  const pc = probe.firstChild, ph = R.pageEl.clientHeight - parseFloat(getComputedStyle(R.pageEl).paddingTop) - parseFloat(getComputedStyle(R.pageEl).paddingBottom);
-  pc.style.height = ph + 'px';
+  const pc = probe.firstChild, ph = parseFloat(getComputedStyle(R.c).height) || (R.pageEl.clientHeight - parseFloat(getComputedStyle(R.pageEl).paddingTop) - parseFloat(getComputedStyle(R.pageEl).paddingBottom));
+  const rm = parseFloat(getComputedStyle(R.c).marginLeft) || 0, pt = parseFloat(getComputedStyle(R.pageEl).paddingTop) || 0, cw = W - 2 * rm;
+  const geo = `position:absolute;left:${rm}px;top:${pt}px;width:${cw}px;height:${ph}px;margin:0`;
+  pc.style.cssText = geo; probe.style.padding = '0'; probe.style.height = H + 'px';
   const htmlOf = i => (i === 0 ? `<div class="r-cover r-x">${cover(bk)}</div>` : '') + R.bk.chapters[i].html + `<p class="endch r-x">${i === R.bk.chapters.length - 1 ? 'Fim' : '❦'}<span class="gsent"></span></p>`;
   const build = sec => {
     const i = +sec.dataset.gch, c = R.bk.chapters[i], html = htmlOf(i);
@@ -2119,8 +2121,8 @@ function showPageGrid() {
       const at = c.start + Math.round(j / n * c.len), pg = last = Math.max(Math.floor(at / cpp) + 1, last + 1);
       const here = i === R.ch && (paged ? j === R.page : j === Math.min(n - 1, Math.floor((R.anchor ?? 0) / Math.max(1, c.len) * n)));
       const bm = bms.some(x => x.ch === i && Math.min(n - 1, Math.floor(x.off / Math.max(1, c.len) * n)) === j);
-      return `<button class="g-th${here ? ' here' : ''}" data-gp="${i}:${j}:${n}" aria-label="${esc(c.title)}, página ${j + 1} de ${n}${here ? ' (você está aqui)' : ''}">
-        <span class="g-pg" style="width:${W}px;height:${H}px;transform:scale(${k})"><span class="g-in r-content" style="height:${ph}px;transform:translateX(${-j * W}px)">${html}</span></span>${bm ? '<i class="g-bm" aria-hidden="true"></i>' : ''}</button><span class="g-n">${pg}</span>`;
+      return `<div class="g-th${here ? ' here' : ''}" role="button" tabindex="0" data-gp="${i}:${j}:${n}" aria-label="${esc(c.title)}, página ${j + 1} de ${n}${here ? ' (você está aqui)' : ''}">
+        <div class="g-pg" style="width:${W}px;height:${H}px;transform:translate(${ox}px,${oy}px) scale(${k})"><div class="g-in r-content" style="${geo};transform:translateX(${-j * W}px)">${html}</div></div>${bm ? '<i class="g-bm" aria-hidden="true"></i>' : ''}</div><span class="g-n">${pg}</span>`;
     }).map(t => `<div class="g-cell">${t}</div>`).join('');
     $('h3', sec).dataset.n = n === 1 ? '1 página' : n + ' páginas';
     sec.dataset.done = 1;
@@ -2136,8 +2138,10 @@ function showPageGrid() {
   const esc1 = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } else if (['ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', ' '].includes(e.key)) e.stopPropagation(); };
   addEventListener('keydown', esc1, true);
   $('#gx', g).onclick = () => close($('.g-th.here', g));
+  $('.g-body', g).onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-gp]')) { e.preventDefault(); e.target.click(); } };
   $('.g-body', g).onclick = e => {
     const t = e.target.closest('[data-gp]'); if (!t) return;
+    if (t.dataset.went) return; t.dataset.went = 1;
     const [ch, j, n] = t.dataset.gp.split(':').map(Number);
     if (paged) { render1(ch); setPage(j); afterMove(); } else show(ch, Math.round(j / n * R.bk.chapters[ch].len));
     close(t);
