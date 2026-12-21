@@ -272,6 +272,24 @@ document.addEventListener('click', async e => {
   if (installEvt) { installEvt.prompt(); const r = await installEvt.userChoice; installEvt = null; if (r.outcome === 'accepted') $('#inst')?.remove(); }
   else fullHelp();
 });
+// posição de cada aparelho (fica só neste aparelho): serve para perceber que você leu mais em outro
+const devKey = () => 'cdl.dev.' + (S.me || '');
+function devGet(bid) { try { return JSON.parse(localStorage.getItem(devKey()) || '{}')[bid] || null; } catch { return null; } }
+function devSet(bid, v) { try { const all = JSON.parse(localStorage.getItem(devKey()) || '{}'); all[bid] = v; localStorage.setItem(devKey(), JSON.stringify(all)); } catch { } }
+// "Ir para a página mais recente", como no Kindle
+function offerJump() {
+  if (!R.open || !R.jump) return;
+  const b = book(R.bid), pos = R.jump.pos, pct = Math.min(100, Math.floor(pos / R.bk.total * 100));
+  let ch = 0; const cs = R.bk.chapters; while (ch < cs.length - 1 && cs[ch + 1].start <= pos) ch++;
+  $('#rsync')?.remove();
+  const el = document.createElement('div'); el.id = 'rsync'; el.className = 'r-sync'; el.setAttribute('role', 'alert');
+  el.innerHTML = `<div><b>Você leu mais em outro aparelho</b><span>${R.cpp ? `Página ${Math.floor(pos / R.cpp) + 1} do livro · ` : ''}cap. ${ch + 1} de ${cs.length} · ${pct}%</span></div>
+    <div class="r-sync-b"><button class="btn sm ghost" id="rsyncno">Ficar aqui</button><button class="btn sm" id="rsyncgo">${R.cpp ? `Ir para a página ${Math.floor(pos / R.cpp) + 1}` : 'Ir para lá'} ${ic('arrow')}</button></div>`;
+  R.el.append(el);
+  $('#rsyncgo', el).onclick = () => { const t = R.jump?.pos ?? pos; R.jump = null; el.remove(); goPos(Math.min(R.bk.total - 1, t)); toast(`Pronto: ${pct}% do livro.`); };
+  $('#rsyncno', el).onclick = () => stayHere();
+}
+function stayHere() { R.jump = null; $('#rsync')?.remove(); if (R.open && R.bk) { savePos(R.anchor); } }
 // tela acesa enquanto lê: libera depois de 15 min sem virar página nem tocar (a pessoa saiu)
 let wakeL = null, wakeT;
 async function setAwake(on) {
@@ -862,9 +880,17 @@ async function openReader(bid = S.monthBook, target) {
   if (!R.open) return;
   $('#rload').remove();
   applySettings(false);
-  const p = prog(S.me, bid);
+  const p = prog(S.me, bid), d = CLOUD ? devGet(bid) : null;
+  R.jump = null;
+  const okAt = (ch, off) => ch != null && R.bk.chapters[ch] && off != null && off >= 0 && off <= R.bk.chapters[ch].len;
   if (target) await show(target.ch, target.off, target.flash);
-  else if (p.ch != null && R.bk.chapters[p.ch] && p.off != null && p.off <= R.bk.chapters[p.ch].len) await show(p.ch, p.off);
+  else if (d && okAt(d.ch, d.off)) {
+    // trava antes de desenhar: abrir aqui não pode apagar a posição mais à frente da nuvem
+    if ((p.pos || 0) > d.pos + 30) R.jump = { pos: p.pos, turns: 0 };
+    await show(d.ch, d.off);
+    if (R.jump) offerJump();
+  }
+  else if (okAt(p.ch, p.off)) await show(p.ch, p.off);
   else { const pos = p.pos || 0; const ch = chapAt(b, pos); await show(ch, pos - R.bk.chapters[ch].start); }
   keepAwake();
   R.ro = new ResizeObserver(onResize); R.ro.observe(R.view);
@@ -1100,6 +1126,8 @@ function savePos(keepOff) {
   const off = keepOff ?? firstOffset(), c = R.bk.chapters[R.ch];
   R.anchor = off;
   let pos = c.start + off;
+  if (CLOUD) devSet(R.bid, { pos, ch: R.ch, off });
+  if (R.jump && pos < R.jump.pos - 30) return { pos, pct: Math.min(99.9, pos / R.bk.total * 100), ch: R.ch, off };
   const atEnd = R.ch === R.bk.chapters.length - 1 && (S.set.mode === 'paged' ? R.page >= R.pages - 1 : R.pageEl.scrollTop + R.pageEl.clientHeight >= R.pageEl.scrollHeight - 40);
   const pct = atEnd ? 100 : Math.min(99.9, pos / R.bk.total * 100);
   const p = (S.progress[S.me] ||= {})[R.bid] ||= {};
@@ -1109,11 +1137,13 @@ function savePos(keepOff) {
 }
 function afterMove(keepOff) {
   keepAwake();
+  if (R.jump && keepOff == null && ++R.jump.turns > 4) stayHere();
   const p = savePos(keepOff), b = book(R.bid), c = R.bk.chapters[R.ch];
   $('#rct').textContent = c.title; $('#rcs').textContent = `${b.title} · cap. ${R.ch + 1} de ${R.bk.chapters.length}`;
   const paged = S.set.mode === 'paged';
   // estatísticas no estilo Kindle (toque para trocar)
   const cpp = paged ? c.len / R.pages : Math.max(400, c.len * R.pageEl.clientHeight / Math.max(1, R.pageEl.scrollHeight));
+  R.cpp = cpp;
   const bookPages = Math.max(1, Math.round(R.bk.total / cpp)), cur = Math.min(bookPages, Math.floor(p.pos / cpp) + 1);
   const off = p.pos - c.start, chLeft = Math.max(0, c.len - off) / CPM, left = (R.bk.total - p.pos) / CPM;
   $('#rpg').textContent = { chap: paged ? `Pág. ${R.page + 1} de ${R.pages} no capítulo` : `Capítulo ${R.ch + 1} de ${R.bk.chapters.length}`, book: `Pág. ${cur} de ${bookPages} do livro`, chleft: `Faltam ${fmtTime(chLeft)} no capítulo`, loc: `Posição ${p.pos.toLocaleString('pt-BR')} de ${R.bk.total.toLocaleString('pt-BR')}` }[S.set.statL] || '';
@@ -1190,7 +1220,7 @@ function pageRange() {
   if (S.set.mode === 'paged') return [a, R.page + 1 < R.pages ? firstOffset(R.page + 1) : len + 1];
   const b = firstOffset(null, R.pageEl.clientHeight - 40); return [a, b > a ? b : len + 1];
 }
-window.__cdl = { R, get S() { return S; }, save: () => save(), get cloud() { return cloud; }, show: (c, o) => show(c, o), firstOffset: () => firstOffset(), toOffset: o => toOffset(o), applySettings: () => applySettings() };
+window.__cdl = { R, get S() { return S; }, save: () => save(), get cloud() { return cloud; }, show: (c, o) => show(c, o), firstOffset: () => firstOffset(), toOffset: o => toOffset(o), applySettings: () => applySettings(), jump: pos => { R.jump = { pos, turns: 0 }; offerJump(); } };
 R.rerender = () => { const off = R.anchor ?? firstOffset(); render1(R.ch); toOffset(off); afterMove(off); };
 
 // virada de página com animação: deslizar, folhear (curl), esmaecer ou nenhuma
@@ -2172,7 +2202,7 @@ function onRemote(info) {
   saveLocal();
   if (info.myProg && R.open && R.bk && info.myProg === R.bid) {
     const p = S.progress[S.me][R.bid], here = R.bk.chapters[R.ch].start + (R.anchor ?? 0);
-    if (p && Math.abs((p.pos || 0) - here) > 30) { goPos(Math.min(R.bk.total - 1, p.pos || 0)); toast('Continuando de onde você parou no outro aparelho.'); }
+    if (p && (p.pos || 0) > here + 30) { R.jump = { pos: p.pos, turns: 0 }; offerJump(); }
   }
   const live = S.set.live && S.me;
   const who = id => mem(id), name = id => esc(who(id).name);

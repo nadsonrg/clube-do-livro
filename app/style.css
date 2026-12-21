@@ -796,3 +796,12 @@ body[data-sync=pendente] #prof::after,body[data-sync=offline] #prof::after{conte
 .tlx-play{flex:none;width:50px;height:50px}
 .tlx-speed{flex:none}
 @media (min-width:768px){.tlx-a.l1{bottom:130px}.tlx-a.l2{bottom:204px}}
+
+/* aviso "você leu mais em outro aparelho" (fica visível mesmo com as barras escondidas) */
+.r-sync{position:absolute;left:50%;top:calc(max(10px,env(safe-area-inset-top)) + 54px);transform:translateX(-50%);z-index:9;width:min(420px,calc(100% - 24px));background:var(--tinta,#262320);color:#f5efe6;border-radius:18px;padding:14px 14px 12px;box-shadow:0 14px 40px rgb(0 0 0/.35);animation:syncin .35s cubic-bezier(.3,1.4,.5,1) both}
+.r-sync b{display:block;font-size:15px}
+.r-sync span{display:block;font-size:13px;opacity:.8;margin-top:2px}
+.r-sync-b{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
+.r-sync .btn.ghost{color:#f5efe6;border-color:rgb(255 255 255/.25);background:transparent}
+.r-sync .btn svg{width:16px;height:16px}
+@keyframes syncin{from{opacity:0;transform:translate(-50%,-12px)}to{opacity:1;transform:translate(-50%,0)}}
