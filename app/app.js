@@ -3107,7 +3107,9 @@ function santaTap(p) {
   p.taps = (p.taps || 0) + 1;
   if (hasGift() || FX.parts.some(q => q.gf && !q.away)) {
     // já ganhou: o "outro presente" vai voando para fora da tela, e ele segue calado
-    p.quiet = 1; p.stop = now + 1500; santaSay(p, 'Ah, tá aqui o outro presente!', 1500, now);
+    // alterna a fala ("outro presente" / "guloso") e o presente sempre voa para fora da tela
+    const g = S.set.santaG = ((S.set.santaG || 0) + 1) % 2; save(); p.quiet = 1; p.stop = now + 1800;
+    santaSay(p, g ? 'Ah, tá aqui o outro presente!' : 'Você já ganhou o seu presente, guloso! 🎁', 1800, now);
     const dir = gx < innerWidth / 2 ? 1 : -1; FX.parts.push({ gf: 1, away: 1, x0: gx, y0: gy, tx: dir > 0 ? innerWidth + 80 : -80, ty: rnd(-60, innerHeight * .3), k: 0 });
     navigator.vibrate?.(20); return;
   }
