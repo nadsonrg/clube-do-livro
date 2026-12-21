@@ -619,12 +619,12 @@ function bindActs() {
   };
 }
 let actTab = 'linha';
-const actTabs = () => `<div class="seg acttabs"><button data-tab="linha" aria-pressed="${actTab === 'linha'}">${ic('spark')}Linha do tempo</button><button data-tab="feed" aria-pressed="${actTab === 'feed'}">${ic('chat')}Conversas</button><button data-tab="bm" aria-pressed="${actTab === 'bm'}">${ic('bm')}Marcadores</button></div>`;
+const actTabs = () => `<div class="seg acttabs"><button data-tab="linha" aria-pressed="${actTab === 'linha'}">${ic('spark')}Linha do tempo</button><button data-tab="feed" aria-pressed="${actTab === 'feed'}">${ic('chat')}Conversas</button></div>`;
 function dayLabel(t) { const d = new Date(t), n = new Date(); const diff = Math.round((new Date(n.toDateString()) - new Date(d.toDateString())) / 864e5); return diff === 0 ? 'Hoje' : diff === 1 ? 'Ontem' : diff < 7 ? d.toLocaleDateString('pt-BR', { weekday: 'long' }) : d.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' }); }
 function bindTabs() { $('main .seg').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) { actTab = b.dataset.tab; viewActivity(); } }; }
 function viewActivity() {
+  if (actTab === 'bm') actTab = 'linha'; // marcadores agora ficam no fim da linha do tempo
   if (actTab === 'linha') return viewTimeline();
-  if (actTab === 'bm') return viewBookmarks();
   const F = { all: 'Tudo', comment: 'Comentários', attention: 'Atenção', highlight: 'Destaques', reaction: 'Reações', pencil: 'Lápis', mine: 'Minhas' };
   const fit = m => actFilter === 'all' || (actFilter === 'mine' ? m.userId === S.me : actFilter === 'pencil' ? ['underline', 'strike', 'draw'].includes(m.type) : m.type === actFilter);
   const all = S.marks.filter(fit).sort((a, b) => b.at - a.at);
@@ -643,7 +643,7 @@ function viewActivity() {
 }
 
 /* ---------- Marcadores fora do leitor ---------- */
-function viewBookmarks() {
+function bmSection() {
   const ids = [...new Set(S.bm.map(x => x.bookId))].filter(id => S.books.some(b => b.id === id))
     .sort((a, z) => (z === S.monthBook) - (a === S.monthBook) || Math.max(...S.bm.filter(x => x.bookId === z).map(x => x.at)) - Math.max(...S.bm.filter(x => x.bookId === a).map(x => x.at)));
   const cards = ids.map(id => {
@@ -652,11 +652,12 @@ function viewBookmarks() {
     return `<section class="card bmcard"><div class="bmcard-h"><div><h3>${esc(b.title)}</h3><span class="tiny muted">${bms.length} ${bms.length > 1 ? 'marcadores' : 'marcador'}${b.meta ? ` · você está em ${Math.floor(prog(S.me, id).pct || 0)}%` : ''}</span></div><button class="btn sm ghost" data-open="${id}">${ic('book')}Abrir</button></div>
       ${bmBook(b, bms, (prog(S.me, id).pos || 0) / total, total)}<div class="toc">${bms.map(bmRow).join('')}</div></section>`;
   }).join('');
-  shell(`<div class="acthead"><h2>Atividade</h2>${actTabs()}</div>
-    <div id="bmlist">${cards || `<div class="empty">Nenhum marcador ainda.<br><span class="muted small">No leitor, toque no ${ic('bm').replace('<svg', '<svg style="width:16px;height:16px;vertical-align:-3px"')} lá em cima para marcar a página. Ele aparece aqui também.</span></div>`}</div>`);
-  bindTabs();
-  $('#bmlist').addEventListener('click', e => {
-    const bx = e.target.closest('[data-bmx]'); if (bx) { e.preventDefault(); e.stopPropagation(); S.bm = S.bm.filter(x => x.id !== bx.dataset.bmx); save(); viewBookmarks(); toast('Marcador removido.'); return; }
+  return `<div class="sec" id="bmsec"><h2>Marcadores</h2></div>
+    <div id="bmlist">${cards || `<div class="empty">Nenhum marcador ainda.<br><span class="muted small">No leitor, toque no ${ic('bm').replace('<svg', '<svg style="width:16px;height:16px;vertical-align:-3px"')} lá em cima para marcar a página. Ele aparece aqui também.</span></div>`}</div>`;
+}
+function bindBm() {
+  $('#bmlist')?.addEventListener('click', e => {
+    const bx = e.target.closest('[data-bmx]'); if (bx) { e.preventDefault(); e.stopPropagation(); S.bm = S.bm.filter(x => x.id !== bx.dataset.bmx); save(); const y = scrollY; viewActivity(); scrollTo(0, y); toast('Marcador removido.'); return; }
     const o = e.target.closest('[data-open]'); if (o) { openReader(o.dataset.open); return; }
     const bm = e.target.closest('[data-bm]'); if (bm) { e.preventDefault(); const x = S.bm.find(y => y.id === bm.dataset.bm); if (x) openReader(x.bookId, { ch: x.ch, off: x.off }); }
   });
@@ -676,7 +677,7 @@ function pctAt(uidv, bid, t) {
   return now * Math.pow(t, k);
 }
 function viewTimeline() {
-  const b = book(S.monthBook); if (!b.meta) { shell(actTabs() + '<p class="muted">Abrindo o livro…</p>'); bindTabs(); return; }
+  const b = book(S.monthBook); if (!b.meta) { shell(`<div class="acthead"><h2>Atividade</h2>${actTabs()}</div><p class="muted">Abrindo o livro…</p>${bmSection()}`); bindTabs(); bindBm(); return; }
   const total = b.meta.total, chs = b.meta.ch;
   const marks = S.marks.filter(m => m.bookId === b.id && m.pos != null);
   // tempo por capítulo (min): o seu é medido; o do grupo é de exemplo neste protótipo
@@ -723,8 +724,9 @@ function viewTimeline() {
     </section>
     <div class="sec"><h2>Curiosidades da leitura</h2></div>
     <div class="facts">${facts.map(([k, v, d]) => `<div class="card fact"><span class="muted tiny">${k}</span><b>${v}</b><span class="small muted">${d}</span></div>`).join('')}</div>
-    <p class="tiny muted">${CLOUD ? 'Seu tempo de leitura é medido enquanto você lê e só você vê.' : 'Tempos do grupo e pausas são de exemplo neste protótipo; os seus são medidos de verdade enquanto você lê.'}</p>`);
-  bindTabs();
+    <p class="tiny muted">${CLOUD ? 'Seu tempo de leitura é medido enquanto você lê e só você vê.' : 'Tempos do grupo e pausas são de exemplo neste protótipo; os seus são medidos de verdade enquanto você lê.'}</p>
+    ${bmSection()}`);
+  bindTabs(); bindBm();
   const start = S.club.started, span = Date.now() - start, days = Math.max(1, Math.round(span / 864e5));
   const stage = $('#tlstage'), world = $('#tlworld'), bub = $('#tlbub'), zoomEl = $('#tlzoom');
   const prevOn = {}, prevX = {};
@@ -1099,9 +1101,7 @@ async function reportCard(bid, fmt = 'post') {
   x.fillStyle = 'rgba(38,35,32,.035)'; for (let y = 0; y < H; y += 6) x.fillRect(0, y, W, 1);
   x.fillStyle = acc; x.globalAlpha = .9; x.beginPath(); x.arc(W + 40, -40, 300, 0, 7); x.fill(); x.globalAlpha = 1;
   const top = story ? 190 : 90;
-  const lh = await drawLogo(x, 80, top - 52, 116), lx = lh ? 216 : 80;
-  x.fillStyle = '#262320'; x.font = '700 30px Inter'; x.fillText('Clube do Livro', lx, top);
-  x.fillStyle = '#6b5f52'; x.font = '500 24px Inter'; x.fillText(`Relatório${b.month ? ' · ' + b.month : ''}`, lx, top + 36);
+  await drawLogo(x, 80, top - 62, 140); // só a marca no topo
   // capa, título e nota
   let y = top + (story ? 120 : 90);
   await drawCover(x, b, 80, y, 220, 330);
@@ -2379,10 +2379,7 @@ async function quoteCard(o, fmt = 'post') {
   x.fillStyle = acc; x.globalAlpha = .9; x.beginPath(); x.arc(W + 40, -40, 300, 0, 7); x.fill(); x.globalAlpha = 1;
   const top = fmt === 'story' ? 200 : 90;
   // marca do clube
-  const lh = await drawLogo(x, 80, top - 52, 116);
-  const lx = lh ? 216 : 80;
-  x.fillStyle = '#262320'; x.font = '700 30px Inter'; x.fillText('Clube do Livro', lx, top);
-  x.fillStyle = '#6b5f52'; x.font = '500 24px Inter'; x.fillText(o.b.month || 'leitura do clube', lx, top + 36);
+  await drawLogo(x, 80, top - 62, 140); // só a marca no topo
   const fy = H - (fmt === 'story' ? 420 : 300);
   // 1) medir: escolhe o tamanho da citação e calcula a altura de cada bloco, para centralizar tudo
   const quote = `${o.quote}`.trim();
@@ -2511,7 +2508,6 @@ async function shareCard(bid) {
   x.fillStyle = '#3C5A6E'; x.beginPath(); x.arc(-30, 1380, 130, 0, 7); x.fill();
   x.fillStyle = '#4E6E58'; x.beginPath(); x.arc(1110, 1380, 110, 0, 7); x.fill();
   await drawLogo(x, 80, 70, 150);
-  x.fillStyle = '#262320'; x.font = '700 34px Inter'; x.fillText('Clube do Livro', 250, 125);
   x.fillStyle = '#262320'; x.font = '600 84px Caveat'; x.fillText(done ? 'Terminei!' : 'Estou lendo…', 80, 290);
   await drawCover(x, b, 330, 340, 420, 630);
   x.textAlign = 'center'; x.fillStyle = '#262320';
