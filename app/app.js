@@ -536,11 +536,12 @@ function bindActs() {
   };
 }
 let actTab = 'linha';
-const actTabs = () => `<div class="seg acttabs"><button data-tab="linha" aria-pressed="${actTab === 'linha'}">${ic('spark')}Linha do tempo</button><button data-tab="feed" aria-pressed="${actTab === 'feed'}">${ic('chat')}Conversas</button></div>`;
+const actTabs = () => `<div class="seg acttabs"><button data-tab="linha" aria-pressed="${actTab === 'linha'}">${ic('spark')}Linha do tempo</button><button data-tab="feed" aria-pressed="${actTab === 'feed'}">${ic('chat')}Conversas</button><button data-tab="bm" aria-pressed="${actTab === 'bm'}">${ic('bm')}Marcadores</button></div>`;
 function dayLabel(t) { const d = new Date(t), n = new Date(); const diff = Math.round((new Date(n.toDateString()) - new Date(d.toDateString())) / 864e5); return diff === 0 ? 'Hoje' : diff === 1 ? 'Ontem' : diff < 7 ? d.toLocaleDateString('pt-BR', { weekday: 'long' }) : d.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' }); }
 function bindTabs() { $('main .seg').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) { actTab = b.dataset.tab; viewActivity(); } }; }
 function viewActivity() {
   if (actTab === 'linha') return viewTimeline();
+  if (actTab === 'bm') return viewBookmarks();
   const F = { all: 'Tudo', comment: 'Comentários', attention: 'Atenção', highlight: 'Destaques', reaction: 'Reações', pencil: 'Lápis', mine: 'Minhas' };
   const fit = m => actFilter === 'all' || (actFilter === 'mine' ? m.userId === S.me : actFilter === 'pencil' ? ['underline', 'strike', 'draw'].includes(m.type) : m.type === actFilter);
   const all = S.marks.filter(fit).sort((a, b) => b.at - a.at);
@@ -556,6 +557,26 @@ function viewActivity() {
   $('.chips').onclick = e => { const b = e.target.closest('[data-f]'); if (b) { actFilter = b.dataset.f; viewActivity(); } };
   $('#spoil').onclick = () => { S.spoil = !S.spoil; save(); viewActivity(); };
   bindActs(); bindTabs();
+}
+
+/* ---------- Marcadores fora do leitor ---------- */
+function viewBookmarks() {
+  const ids = [...new Set(S.bm.map(x => x.bookId))].filter(id => S.books.some(b => b.id === id))
+    .sort((a, z) => (z === S.monthBook) - (a === S.monthBook) || Math.max(...S.bm.filter(x => x.bookId === z).map(x => x.at)) - Math.max(...S.bm.filter(x => x.bookId === a).map(x => x.at)));
+  const cards = ids.map(id => {
+    const b = book(id), bms = S.bm.filter(x => x.bookId === id).sort((x, y) => x.pos - y.pos);
+    const total = b.meta?.total || Math.max(1, ...bms.map(x => x.pos + 1));
+    return `<section class="card bmcard"><div class="bmcard-h"><div><h3>${esc(b.title)}</h3><span class="tiny muted">${bms.length} ${bms.length > 1 ? 'marcadores' : 'marcador'}${b.meta ? ` · você está em ${Math.floor(prog(S.me, id).pct || 0)}%` : ''}</span></div><button class="btn sm ghost" data-open="${id}">${ic('book')}Abrir</button></div>
+      ${bmBook(b, bms, (prog(S.me, id).pos || 0) / total, total)}<div class="toc">${bms.map(bmRow).join('')}</div></section>`;
+  }).join('');
+  shell(`<div class="acthead"><h2>Atividade</h2>${actTabs()}</div>
+    <div id="bmlist">${cards || `<div class="empty">Nenhum marcador ainda.<br><span class="muted small">No leitor, toque no ${ic('bm').replace('<svg', '<svg style="width:16px;height:16px;vertical-align:-3px"')} lá em cima para marcar a página. Ele aparece aqui também.</span></div>`}</div>`);
+  bindTabs();
+  $('#bmlist').addEventListener('click', e => {
+    const bx = e.target.closest('[data-bmx]'); if (bx) { e.preventDefault(); e.stopPropagation(); S.bm = S.bm.filter(x => x.id !== bx.dataset.bmx); save(); viewBookmarks(); toast('Marcador removido.'); return; }
+    const o = e.target.closest('[data-open]'); if (o) { openReader(o.dataset.open); return; }
+    const bm = e.target.closest('[data-bm]'); if (bm) { e.preventDefault(); const x = S.bm.find(y => y.id === bm.dataset.bm); if (x) openReader(x.bookId, { ch: x.ch, off: x.off }); }
+  });
 }
 
 /* ---------- Linha do tempo (time-lapse) ---------- */
@@ -1188,7 +1209,7 @@ function toggleBookmark() {
   else {
     const [a] = R.range; const snip = R.text.slice(a, a + 90).replace(/\s+/g, ' ').trim();
     S.bm.push({ id: uid(), bookId: R.bid, ch: R.ch, off: a, pos: R.bk.chapters[R.ch].start + a, at: Date.now(), snip });
-    toast('Página marcada. Seus marcadores ficam em Capítulos.');
+    toast('Página marcada. Veja em Capítulos ou na aba Atividade.');
   }
   save(); updateBookmark();
 }
@@ -1635,22 +1656,30 @@ function composer(type, video) {
 /* ---------- folhas do leitor ---------- */
 /* livro visto de cima, com as fitas dos marcadores saindo entre as folhas */
 const BMC = ['#C85A32', '#3C5A6E', '#4E6E58', '#b5832c', '#8a4f7d', '#2f7f86'];
-function bmBook(b, bms) {
-  const total = R.bk.total || b.meta?.total || 1, here = (R.bk.chapters[R.ch].start + (R.anchor ?? 0)) / total;
-  const flags = bms.map((x, i) => `<button class="bmflag" data-bm="${x.id}" style="--x:${(x.pos / total * 100).toFixed(2)}%;--k:${BMC[i % BMC.length]};--d:${i * 70}ms;--h:${28 + (i % 3) * 9}px" aria-label="Marcador em ${esc(chapLabel(b, x.pos))}"><i></i><span>${i + 1}</span></button>`).join('');
+function bmBook(b, bms, here, total) {
+  total = total || b.meta?.total || 1;
+  let prev = -1, fan = 0;
+  const flags = bms.map((x, i) => {
+    const xp = x.pos / total * 100;
+    fan = prev >= 0 && xp - prev < 4 ? fan + 1 : 0; prev = xp;
+    const r = -12 + (fan % 4) * 14 - (fan >= 4 ? 6 : 0), h = 34 + (i % 3) * 8 + (fan ? 4 : 0);
+    return `<button class="bmflag" data-bm="${x.id}" style="--x:${xp.toFixed(2)}%;--k:${BMC[i % BMC.length]};--d:${i * 70}ms;--h:${h}px;--r:${r}deg" aria-label="Marcador ${i + 1}: ${esc(chapLabel(b, x.pos))}"><i><span>${i + 1}</span></i></button>`;
+  }).join('');
+  const hx = (Math.max(0, Math.min(1, here)) * 100).toFixed(2);
   return `<div class="bmbook" aria-label="Seu livro com ${bms.length} marcadores">
     <div class="bb-flags">${flags}</div>
-    <div class="bb-body"><span class="bb-cv l"></span><span class="bb-pages"><span class="bb-read" style="width:${(here * 100).toFixed(2)}%"></span></span><span class="bb-cv r"></span></div>
-    <div class="bb-foot"><span class="bb-here" style="--x:${(here * 100).toFixed(2)}%">você</span><span>Início</span><span class="tiny">${esc(b.title)}</span><span>Fim</span></div>
+    <div class="bb-body"><span class="bb-cv l"></span><span class="bb-pages"><span class="bb-read" style="width:${hx}%"></span>${bms.map(x => `<span class="bb-slit" style="--x:${(x.pos / total * 100).toFixed(2)}%"></span>`).join('')}</span><span class="bb-cv r"></span></div>
+    <div class="bb-foot"><span class="bb-here" style="--x:${hx}%">você</span><span>Início</span><span class="tiny">${esc(b.title)}</span><span>Fim</span></div>
   </div>`;
 }
+const bmRow = x => `<a href="#" data-bm="${x.id}"><span class="n bmn">${ic('bm')}</span><span class="t">${esc(chapLabel(book(x.bookId), x.pos))}<span class="tiny muted" style="display:block">“${esc((x.snip || '').slice(0, 70))}…” · ${ago(x.at)}</span></span><button class="ib sm" data-bmx="${x.id}" aria-label="Remover marcador">${ic('x')}</button></a>`;
 function showToc() {
   const b = book(R.bid);
   const at = {}; S.members.filter(m => m.id !== S.me).forEach(m => { const c = chapAt(b, prog(m.id, b.id).pos || 0); (at[c] ||= []).push(m); });
   const cnt = {}; S.marks.filter(m => m.bookId === R.bid && !isSpoiler(m)).forEach(m => cnt[m.ch] = (cnt[m.ch] || 0) + 1);
   const bms = S.bm.filter(x => x.bookId === R.bid).sort((x, y) => x.pos - y.pos);
   const s = sheet(`<div class="seg" style="margin:0 0 12px"><button data-tt="c" aria-pressed="true">Capítulos</button><button data-tt="m" aria-pressed="false">Marcadores${bms.length ? ` (${bms.length})` : ''}</button></div>
-  <div data-pane="m" hidden>${bmBook(b, bms)}${bms.length ? `<div class="toc">${bms.map(x => `<a href="#" data-bm="${x.id}"><span class="n bmn">${ic('bm')}</span><span class="t">${esc(chapLabel(book(R.bid), x.pos))}<span class="tiny muted" style="display:block">“${esc((x.snip || '').slice(0, 70))}…” · ${ago(x.at)}</span></span><button class="ib sm" data-bmx="${x.id}" aria-label="Remover marcador">${ic('x')}</button></a>`).join('')}</div>` : `<p class="muted">Nenhum marcador ainda. Toque no ${ic('bm').replace('<svg', '<svg style="width:16px;height:16px;vertical-align:-3px"')} no alto do leitor para marcar a página.</p>`}</div>
+  <div data-pane="m" hidden>${bmBook(b, bms, (R.bk.chapters[R.ch].start + (R.anchor ?? 0)) / R.bk.total, R.bk.total)}${bms.length ? `<div class="toc">${bms.map(bmRow).join('')}</div>` : `<p class="muted">Nenhum marcador ainda. Toque no ${ic('bm').replace('<svg', '<svg style="width:16px;height:16px;vertical-align:-3px"')} no alto do leitor para marcar a página.</p>`}</div>
   <div data-pane="c"><p class="small muted" style="margin:0 0 6px">Os rostos mostram onde cada membro está.</p><div class="toc">${R.bk.chapters.map((c, i) => `<a href="#" data-ch="${i}" class="${i === R.ch ? 'cur' : ''}"><span class="n">${i + 1}</span><span class="t">${esc(c.title.replace(/^[IVXLC]+\.\s*/, ''))}${cnt[i] ? ` <span class="tiny muted">· ${cnt[i]} ${cnt[i] > 1 ? 'notas' : 'nota'}</span>` : ''}</span><span class="avs">${(at[i] || []).slice(0, 3).map(m => av(m, 'sm')).join('')}</span></a>`).join('')}</div></div>`);
   s.querySelector('.cur')?.scrollIntoView({ block: 'center' });
   s.addEventListener('click', e => {
