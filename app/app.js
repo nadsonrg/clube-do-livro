@@ -131,7 +131,7 @@ try { S = JSON.parse(localStorage.getItem(KEY)); } catch { S = null; }
 if (!S || S.v !== 1) S = CLOUD ? blank() : seed();
 S.books.forEach(b => { if (b.src === 'books/dom-casmurro.epub') b.src = 'books/dom-casmurro.json'; if (b.id === 'dom' && !b.coverImg) b.coverImg = 'img/capa-dom.jpg'; if (b.id === 'cor' && b.color === '#262320') b.color = '#7a3b2e'; });
 // preferências novas entram sem apagar o que já foi salvo
-S.set = { theme: 'light', font: 'Literata', size: 19, lh: 1.6, margin: 1, bright: 100, mode: 'paged', anim: 'slide', live: true, presence: true, statL: 'chap', statR: 'pct', ...S.set };
+S.set = { ui: 'dark', theme: 'light', font: 'Literata', size: 19, lh: 1.6, margin: 1, bright: 100, mode: 'paged', anim: 'slide', live: true, presence: true, statL: 'chap', statR: 'pct', ...S.set };
 if ((S.set.animV || 0) < 3) { S.set.anim = 'slide'; S.set.animV = 3; }
 const fixState = () => { S.ratings ||= {}; S.votes ||= []; if (!CLOUD && !S.demoRates) demoRates(); S.bm ||= []; S.seenAtt ||= {}; S.hist ||= {}; S.stats ||= { ms: {}, days: {} }; S.club.started ||= Date.now() - 20 * 864e5; };
 fixState();
@@ -249,7 +249,7 @@ function shell(body) {
   const m = me();
   const tab = (r, label, icon) => `<a href="#${r}" class="${route === r ? 'on' : ''}">${ic(icon)}<span>${label}</span></a>`;
   requestAnimationFrame(hideSplash);
-  if (route !== FX.route) { FX.route = route; setTimeout(() => seasonFx(), 500); }
+  if (route !== FX.route || !FX.raf) { FX.route = route; setTimeout(() => seasonFx(), 500); }
   app.innerHTML = `<header class="top"><span class="logo-w"><span class="logo brand" role="img" aria-label="Clube do Livro"></span>${seasonOrn()}</span><span class="grow"></span>
     <button class="ib" id="bell" aria-label="Avisos">${ic('bell')}<span class="pip"></span></button>
     ${S.admin ? `<button class="ib" id="adm" aria-label="Administração" ${route === 'admin' ? 'style="color:var(--acc)"' : ''}>${ic('gear')}</button>` : ''}
@@ -2079,71 +2079,86 @@ function showPageGrid() {
   if (!R.bk || $('#rgrid')) return;
   const bk = book(R.bid), W = R.view.clientWidth, H = R.view.clientHeight;
   const cols = Math.max(3, Math.min(5, Math.floor(W / 200))), gap = W < 500 ? 12 : 18;
-  const tw = Math.floor((Math.min(W, 1100) - 32 - gap * (cols - 1)) / cols), th = Math.round(tw * H / W), k = tw / W * .86, ox = (tw - W * k) / 2, oy = (th - H * k) / 2;
+  // cada miniatura: moldura (tw × th) com a página reduzida dentro, com uma folga em volta
+  const tw = Math.floor((Math.min(W, 1100) - 32 - gap * (cols - 1)) / cols), th = Math.round(tw * H / W);
+  const padX = Math.round(tw * .07), kk = (tw - 2 * padX) / W, padY = (th - H * kk) / 2;
+  const G = (tw + gap) / kk - W; // espaço a mais entre colunas, para cada página cair na sua moldura
+  const rowW = cols * tw + (cols - 1) * gap, rowH = th + 26 + gap;
   const paged = S.set.mode === 'paged', cpp = R.cpp || 1200, bms = S.bm.filter(x => x.bookId === R.bid);
   const g = document.createElement('div'); g.id = 'rgrid'; g.setAttribute('role', 'dialog'); g.setAttribute('aria-label', 'Páginas do livro');
-  g.style.setProperty('--tw', tw + 'px'); g.style.setProperty('--th', th + 'px'); g.style.setProperty('--gap', gap + 'px'); g.style.setProperty('--cols', cols);
+  g.style.setProperty('--tw', tw + 'px'); g.style.setProperty('--th', th + 'px'); g.style.setProperty('--gap', gap + 'px');
   g.innerHTML = `<div class="g-top"><b>${esc(bk.title)}</b><span class="tiny">${R.bk.chapters.length} capítulos</span><button class="ib" id="gx" aria-label="Fechar">${ic('x')}</button></div>
-    <div class="g-body">${R.bk.chapters.map((c, i) => { const est = Math.max(1, Math.round(c.len / cpp)) + (i === 0 ? 1 : 0); return `<section class="g-ch" data-gch="${i}"><h3>${esc(c.title)}</h3><div class="g-pages" style="min-height:${Math.ceil(est / cols) * (th + 34 + gap)}px"></div></section>`; }).join('')}</div>`;
+    <div class="g-body">${R.bk.chapters.map((c, i) => { const est = Math.max(1, Math.round(c.len / cpp)) + (i === 0 ? 1 : 0); return `<section class="g-ch" data-gch="${i}"><h3>${esc(c.title)}</h3><div class="g-pages" style="min-height:${Math.ceil(est / cols) * rowH}px"></div></section>`; }).join('')}</div>`;
   R.el.append(g);
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  // "fantasma": a página em tamanho real voando de/para uma miniatura
-  const fly = (th, out, done) => {
-    if (reduce || !th) return done?.();
-    const pr = R.el.getBoundingClientRect(), vr = R.view.getBoundingClientRect(), tr = th.querySelector('.g-pg').getBoundingClientRect();
-    const gh = document.createElement('div'); gh.className = 'g-ghost';
-    gh.innerHTML = th.querySelector('.g-pg').outerHTML;
-    const pg = gh.firstChild; pg.style.transform = 'none';
-    gh.style.cssText = `left:${vr.left - pr.left}px;top:${vr.top - pr.top}px;width:${W}px;height:${H}px`;
-    const to = `translate(${tr.left - vr.left}px,${tr.top - vr.top}px) scale(${tr.width / W},${tr.height / H})`;
-    gh.style.transform = out ? to : 'none'; gh.style.borderRadius = out ? (6 * W / tr.width) + 'px' : '0';
-    R.el.append(gh); th.style.visibility = 'hidden';
-    gh.getBoundingClientRect();
-    gh.style.transition = 'transform .38s cubic-bezier(.2,.75,.25,1), border-radius .38s';
-    gh.style.transform = out ? 'none' : to; gh.style.borderRadius = out ? '0' : (6 * W / tr.width) + 'px';
-    setTimeout(() => { th.style.visibility = ''; done?.(); setTimeout(() => gh.remove(), out ? 60 : 0); }, 400);
-  };
-  requestAnimationFrame(() => requestAnimationFrame(() => { g.classList.add('on'); fly($('.g-th.here', g), false); }));
+  const body = $('.g-body', g), reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   // medidor escondido com o mesmo estilo do leitor (fonte, tamanho, margens, colunas)
-  const probe = document.createElement('div'); probe.className = 'g-probe paged';
-  probe.style.cssText = `width:${W}px;height:${R.pageEl.clientHeight}px;padding:${getComputedStyle(R.pageEl).padding}`;
-  probe.innerHTML = '<div class="r-content"></div>'; g.append(probe);
-  const pc = probe.firstChild, ph = parseFloat(getComputedStyle(R.c).height) || (R.pageEl.clientHeight - parseFloat(getComputedStyle(R.pageEl).paddingTop) - parseFloat(getComputedStyle(R.pageEl).paddingBottom));
+  const ph = parseFloat(getComputedStyle(R.c).height) || (R.pageEl.clientHeight - parseFloat(getComputedStyle(R.pageEl).paddingTop) - parseFloat(getComputedStyle(R.pageEl).paddingBottom));
   const rm = parseFloat(getComputedStyle(R.c).marginLeft) || 0, pt = parseFloat(getComputedStyle(R.pageEl).paddingTop) || 0, cw = W - 2 * rm;
   const geo = `position:absolute;left:${rm}px;top:${pt}px;width:${cw}px;height:${ph}px;margin:0`;
-  pc.style.cssText = geo; probe.style.padding = '0'; probe.style.height = H + 'px';
+  const probe = document.createElement('div'); probe.className = 'g-probe paged'; probe.style.cssText = `width:${W}px;height:${H}px;padding:0`;
+  probe.innerHTML = `<div class="r-content" style="${geo}"></div>`; g.append(probe);
+  const pc = probe.firstChild;
   const htmlOf = i => (i === 0 ? `<div class="r-cover r-x">${cover(bk)}</div>` : '') + R.bk.chapters[i].html + `<p class="endch r-x">${i === R.bk.chapters.length - 1 ? 'Fim' : '❦'}<span class="gsent"></span></p>`;
+  const html = {}, H_ = i => html[i] ??= htmlOf(i);
+  // uma fileira = uma cópia do capítulo, recortada para mostrar só as suas páginas; só preenche perto da tela
+  const fill = row => { const st = $('.g-strip', row); if (st.firstChild) return; const [i, r0] = row.dataset.row.split(':').map(Number);
+    st.innerHTML = `<div class="g-in r-content" style="${geo};column-gap:${2 * rm + G}px;transform:translateX(${-r0 * (W + G)}px)">${H_(i)}</div>`; };
+  const rio = new IntersectionObserver(es => es.forEach(e => { const st = $('.g-strip', e.target); if (e.isIntersecting) fill(e.target); else if (st.firstChild) st.textContent = ''; }), { root: body, rootMargin: '700px 0px' });
   const build = sec => {
-    const i = +sec.dataset.gch, c = R.bk.chapters[i], html = htmlOf(i);
-    pc.innerHTML = html;
+    const i = +sec.dataset.gch, c = R.bk.chapters[i];
+    pc.innerHTML = H_(i);
     const sent = $('.gsent', pc), x = sent.getBoundingClientRect().left - pc.getBoundingClientRect().left;
-    const n = Math.min(80, Math.max(1, Math.floor(x / W) + 1));
-    const box = $('.g-pages', sec), body = $('.g-body', g), above = sec.getBoundingClientRect().bottom < body.getBoundingClientRect().top + 60, h0 = sec.offsetHeight;
+    const n = Math.min(120, Math.max(1, Math.floor(x / W) + 1));
+    pc.textContent = '';
+    const box = $('.g-pages', sec), above = sec.getBoundingClientRect().bottom < body.getBoundingClientRect().top + 60, h0 = sec.offsetHeight;
     box.style.minHeight = '';
-    let last = 0;
-    box.innerHTML = Array.from({ length: n }, (_, j) => {
-      const at = c.start + Math.round(j / n * c.len), pg = last = Math.max(Math.floor(at / cpp) + 1, last + 1);
-      const here = i === R.ch && (paged ? j === R.page : j === Math.min(n - 1, Math.floor((R.anchor ?? 0) / Math.max(1, c.len) * n)));
-      const bm = bms.some(x => x.ch === i && Math.min(n - 1, Math.floor(x.off / Math.max(1, c.len) * n)) === j);
-      return `<div class="g-th${here ? ' here' : ''}" role="button" tabindex="0" data-gp="${i}:${j}:${n}" aria-label="${esc(c.title)}, página ${j + 1} de ${n}${here ? ' (você está aqui)' : ''}">
-        <div class="g-pg" style="width:${W}px;height:${H}px;transform:translate(${ox}px,${oy}px) scale(${k})"><div class="g-in r-content" style="${geo};transform:translateX(${-j * W}px)">${html}</div></div>${bm ? '<i class="g-bm" aria-hidden="true"></i>' : ''}</div><span class="g-n">${pg}</span>`;
-    }).map(t => `<div class="g-cell">${t}</div>`).join('');
+    let last = 0, out = '';
+    for (let r0 = 0; r0 < n; r0 += cols) {
+      let cells = '';
+      for (let j = r0; j < Math.min(n, r0 + cols); j++) {
+        const at = c.start + Math.round(j / n * c.len), pg = last = Math.max(Math.floor(at / cpp) + 1, last + 1);
+        const here = i === R.ch && (paged ? j === R.page : j === Math.min(n - 1, Math.floor((R.anchor ?? 0) / Math.max(1, c.len) * n)));
+        const bm = bms.some(x => x.ch === i && Math.min(n - 1, Math.floor(x.off / Math.max(1, c.len) * n)) === j);
+        cells += `<div class="g-cell" style="left:${(j - r0) * (tw + gap)}px"><div class="g-th${here ? ' here' : ''}" role="button" tabindex="0" data-gp="${i}:${j}:${n}" aria-label="${esc(c.title)}, página ${j + 1} de ${n}${here ? ' (você está aqui)' : ''}">${bm ? '<i class="g-bm" aria-hidden="true"></i>' : ''}</div><span class="g-n">${pg}</span></div>`;
+      }
+      out += `<div class="g-row" data-row="${i}:${r0}" style="width:${rowW}px;height:${rowH}px">${cells}<div class="g-strip" style="left:${padX}px;top:${padY}px;width:${rowW / kk}px;height:${H}px;transform:scale(${kk})"></div></div>`;
+    }
+    box.innerHTML = out;
+    $$('.g-row', box).forEach(r => rio.observe(r));
     $('h3', sec).dataset.n = n === 1 ? '1 página' : n + ' páginas';
     sec.dataset.done = 1;
     if (above) body.scrollTop += sec.offsetHeight - h0; // capítulo acima carregou: não deixa a tela pular
   };
-  const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting && !e.target.dataset.done) { build(e.target); io.unobserve(e.target); } }), { root: $('.g-body', g), rootMargin: '900px 0px' });
+  const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting && !e.target.dataset.done) { build(e.target); io.unobserve(e.target); } }), { root: body, rootMargin: '900px 0px' });
   const cur = $(`[data-gch="${R.ch}"]`, g); [R.ch, R.ch - 1, R.ch + 1].forEach(i => { const x = $(`[data-gch="${i}"]`, g); x && build(x); });
   $$('.g-ch', g).forEach(sec => sec.dataset.done || io.observe(sec));
-  { const h = $('.g-th.here', g) || cur, bd = $('.g-body', g); bd.scrollTop = h.offsetTop - bd.offsetTop - Math.max(70, (bd.clientHeight - h.offsetHeight) / 3); }
-  const close = th => { io.disconnect(); removeEventListener('keydown', esc1, true); R.showGrid = null;
-    if (th && !reduce) { fly(th, true); g.classList.add('leaving'); setTimeout(() => g.remove(), 420); return; }
+  { const h = $('.g-th.here', g) || cur, bd = body, top = h.closest('.g-row') ? h.closest('.g-row').offsetTop : h.offsetTop; bd.scrollTop = top - bd.offsetTop - Math.max(70, (bd.clientHeight - th) / 3); }
+  $('.g-th.here', g) && fill($('.g-th.here', g).closest('.g-row'));
+  // "fantasma": a página em tamanho real voando de/para a sua miniatura
+  const fly = (t, out) => {
+    if (reduce || !t) return;
+    const [i, j] = t.dataset.gp.split(':').map(Number);
+    const pr = R.el.getBoundingClientRect(), vr = R.view.getBoundingClientRect(), fr = t.getBoundingClientRect();
+    const tr = { left: fr.left + padX * fr.width / tw, top: fr.top + padY * fr.height / th, width: W * kk * fr.width / tw };
+    const gh = document.createElement('div'); gh.className = 'g-ghost';
+    gh.innerHTML = `<div class="g-pg" style="width:${W}px;height:${H}px"><div class="g-in r-content" style="${geo};transform:translateX(${-j * W}px)">${H_(i)}</div></div>`;
+    gh.style.cssText = `left:${vr.left - pr.left}px;top:${vr.top - pr.top}px;width:${W}px;height:${H}px`;
+    const s = tr.width / W, to = `translate(${tr.left - vr.left}px,${tr.top - vr.top}px) scale(${s})`;
+    gh.style.transform = out ? to : 'none';
+    R.el.append(gh); gh.getBoundingClientRect();
+    gh.style.transition = 'transform .38s cubic-bezier(.2,.75,.25,1), opacity .2s .3s';
+    gh.style.transform = out ? 'none' : to; if (!out) gh.style.opacity = 0;
+    setTimeout(() => gh.remove(), out ? 460 : 560);
+  };
+  requestAnimationFrame(() => requestAnimationFrame(() => { g.classList.add('on'); fly($('.g-th.here', g), false); }));
+  const close = t => { io.disconnect(); rio.disconnect(); removeEventListener('keydown', esc1, true); R.showGrid = null;
+    if (t && !reduce) { fly(t, true); g.classList.add('leaving'); setTimeout(() => g.remove(), 420); return; }
     g.classList.remove('on'); setTimeout(() => g.remove(), 250); };
   const esc1 = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } else if (['ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', ' '].includes(e.key)) e.stopPropagation(); };
   addEventListener('keydown', esc1, true);
   $('#gx', g).onclick = () => close($('.g-th.here', g));
-  $('.g-body', g).onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-gp]')) { e.preventDefault(); e.target.click(); } };
-  $('.g-body', g).onclick = e => {
+  body.onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-gp]')) { e.preventDefault(); e.target.click(); } };
+  body.onclick = e => {
     const t = e.target.closest('[data-gp]'); if (!t) return;
     if (t.dataset.went) return; t.dataset.went = 1;
     const [ch, j, n] = t.dataset.gp.split(':').map(Number);
@@ -2809,7 +2824,7 @@ const addD = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 const md = (y, s) => { const [m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 // cada tema: cor de destaque, enfeite ao lado da logo, saudação, efeito animado e quando entra sozinho
 const SEASONS = {
-  natal:     { name: 'Natal', emoji: '🎄', hello: 'Boas festas, clube! Que tenha livro embaixo da árvore.', acc: '#B3262E', acc2: '#E25B5B', fx: 'snow', when: y => [md(y, '12-01'), md(y, '12-25')] },
+  natal:     { name: 'Natal', emoji: '🎄', hello: 'Boas festas, clube! Que tenha livro embaixo da árvore.', acc: '#B3262E', acc2: '#E25B5B', fx: 'snow', sleigh: true, when: y => [md(y, '12-01'), md(y, '12-25')] },
   anonovo:   { name: 'Ano Novo', emoji: '🥂', hello: 'Feliz ano novo! Que venham as próximas leituras.', acc: '#A97C17', acc2: '#E6BC4E', fx: 'fireworks', when: y => [md(y - 1, '12-26'), md(y, '01-06')], also: y => [md(y, '12-26'), md(y + 1, '01-06')] },
   carnaval:  { name: 'Carnaval', emoji: '🎭', hello: 'Bom carnaval! Um capítulo entre um bloco e outro.', acc: '#7A3EA1', acc2: '#B783DA', fx: 'confetti', when: y => { const e = easter(y); return [addD(e, -51), addD(e, -46)]; } },
   pascoa:    { name: 'Páscoa', emoji: '🐣', hello: 'Feliz Páscoa! Chocolate e um bom livro.', acc: '#8A62B8', acc2: '#C2A3E6', fx: 'rise', emojis: ['🥚', '🐣', '🌷', '🐰'], when: y => { const e = easter(y); return [addD(e, -6), addD(e, 1)]; } },
@@ -2878,7 +2893,7 @@ function seasonFx(force) {
   const dpr = Math.min(2, devicePixelRatio || 1), W = innerWidth, H = innerHeight;
   cv.width = W * dpr; cv.height = H * dpr; cv.style.opacity = 1; cv.getContext('2d').setTransform(dpr, 0, 0, dpr, 0, 0);
   if (FX.s?.id !== s.id || force) FX.parts = [];
-  FX.s = s; FX.until = performance.now() + (force ? 9000 : 14000); FX.t0 = performance.now();
+  FX.s = s; FX.until = force ? performance.now() + 9000 : Infinity; FX.t0 ||= performance.now(); if (force) FX.t0 = performance.now(); FX.sleigh ??= performance.now() + 3500;
   if (!FX.raf) FX.raf = requestAnimationFrame(fxTick);
 }
 function stopFx() { cancelAnimationFrame(FX.raf); FX.raf = 0; FX.parts = []; FX.cv?.remove(); FX.cv = null; }
@@ -2907,7 +2922,19 @@ function fxTick(now) {
     for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2, v = rnd(1.5, 3.2); FX.parts.push({ fw: 1, x: cx, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1, c }); }
   }
   x.textAlign = 'center'; x.textBaseline = 'middle';
+  if (s.sleigh && !ending && now > FX.sleigh) {
+    FX.sleigh = now + rnd(22000, 38000);
+    FX.parts.push({ sl: 1, x: W + 160, y: rnd(H * .1, H * .3), vx: -rnd(2.2, 3), sz: W < 500 ? 26 : 34, ph: rnd(0, 6) });
+  }
   FX.parts = FX.parts.filter(p => {
+    if (p.sl) {
+      p.x += p.vx; const yy = p.y + Math.sin(t * 2 + p.ph) * 10 - (W + 160 - p.x) * .04, z = p.sz;
+      if (Math.random() < .5) FX.parts.push({ fw: 1, x: p.x + z * 3.3, y: yy + rnd(-4, 8), vx: rnd(.2, .8), vy: rnd(-.3, .3), life: .8, c: Math.random() < .5 ? '#FFE08A' : '#fff' });
+      x.globalAlpha = 1; x.font = `${z}px system-ui`;
+      x.fillText('🦌', p.x, yy); x.fillText('🦌', p.x + z * 1.05, yy + 2);
+      x.fillText('🛷', p.x + z * 2.3, yy + z * .18); x.font = `${z * .9}px system-ui`; x.fillText('🎅', p.x + z * 2.25, yy - z * .22);
+      return p.x > -z * 4;
+    }
     if (p.fw) { p.x += p.vx; p.y += p.vy; p.vy += .035; p.vx *= .985; p.life -= .012; x.globalAlpha = Math.max(0, p.life); x.fillStyle = p.c; x.beginPath(); x.arc(p.x, p.y, 2.2, 0, 7); x.fill(); return p.life > 0; }
     switch (s.fx) {
       case 'snow': p.y += p.vy; p.x += Math.sin(t + p.sw) * .4; x.globalAlpha = .9; x.fillStyle = p.c; x.beginPath(); x.arc(p.x, p.y, p.r, 0, 7); x.fill(); return p.y < H + 10;
@@ -2925,7 +2952,8 @@ function fxTick(now) {
   if (now - FX.until > 2600) return stopFx();
   FX.raf = requestAnimationFrame(fxTick);
 }
-document.addEventListener('visibilitychange', () => { if (document.hidden) stopFx(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) stopFx(); else if (S.me && !R.open) seasonFx(); });
+addEventListener('resize', () => { if (FX.raf) seasonFx(); });
 
 // Perfil: aparência da pessoa
 const lookToggles = () => {

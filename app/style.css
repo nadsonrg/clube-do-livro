@@ -1058,8 +1058,11 @@ body[data-sync=pendente] #prof::after,body[data-sync=offline] #prof::after{conte
 .g-body{flex:1;overflow-y:auto;overflow-anchor:none;overscroll-behavior:contain;padding:8px 16px 60px;-webkit-overflow-scrolling:touch}
 .g-ch{max-width:1100px;margin:0 auto}
 .g-ch h3{font-family:var(--ui);font-weight:600;font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--rsoft);text-align:center;margin:26px 0 14px}
-.g-pages{display:grid;grid-template-columns:repeat(var(--cols),var(--tw));gap:var(--gap);justify-content:center}
-.g-cell{display:flex;flex-direction:column;align-items:center;gap:6px}
+.g-pages{display:block}
+.g-row{position:relative;margin:0 auto}
+.g-cell{position:absolute;top:0;width:var(--tw);display:flex;flex-direction:column;align-items:center;gap:6px}
+.g-strip{position:absolute;z-index:1;transform-origin:0 0;overflow:hidden;pointer-events:none}
+.g-th .g-bm{z-index:2}
 .g-th{position:relative;width:var(--tw);height:var(--th);padding:0;border:1.5px solid var(--rline);border-radius:6px;overflow:hidden;background:var(--rbg);cursor:pointer;box-shadow:0 4px 14px rgb(0 0 0/.25);transition:transform .15s}
 .g-th:active{transform:scale(.96)}
 .g-th.here{border:3px solid var(--acc);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 30%,transparent),0 6px 18px rgb(0 0 0/.3)}
@@ -1072,7 +1075,7 @@ body[data-sync=pendente] #prof::after,body[data-sync=offline] #prof::after{conte
 .g-probe{position:absolute;left:-9999px;top:0;visibility:hidden;pointer-events:none;overflow:hidden;box-sizing:border-box}
 .g-ch h3[data-n]::after{content:" · " attr(data-n);letter-spacing:.04em;text-transform:none;font-weight:400;opacity:.8}
 .g-ghost{position:absolute;z-index:61;transform-origin:0 0;overflow:hidden;background:var(--rbg);box-shadow:0 10px 40px rgb(0 0 0/.35);pointer-events:none}
-.g-ghost .g-pg{position:absolute;left:0;top:0}
+.g-ghost .g-pg{position:absolute;left:0;top:0;overflow:hidden}
 #rgrid.leaving{opacity:0;transition:opacity .3s ease .08s}
 @media (prefers-reduced-motion:reduce){#rgrid{transition:opacity .15s;transform:none}}
 /* ---------- temas da época ---------- */
