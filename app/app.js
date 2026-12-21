@@ -257,7 +257,7 @@ function installCard() {
   if (!isIOS() && !and) return '';
   return `<div class="card inst" id="inst"><button class="ib x" data-inst="hide" aria-label="Fechar">×</button>
     <b>Instale o Clube do Livro</b>
-    ${isIOS() ? `<ol class="steps"><li>Toque em <b>Compartilhar</b> ${ic('share')} na barra do Safari.</li><li>Role e escolha <b>Adicionar à Tela de Início</b>.</li><li>Abra pelo ícone: tela cheia, sem a barra do navegador, e funciona sem internet.</li></ol>`
+    ${isIOS() ? `<ol class="steps"><li>Toque em <b>Compartilhar</b> (o quadrado com a seta para cima) na barra do Safari.</li><li>Role e escolha <b>Adicionar à Tela de Início</b>.</li><li>Abra pelo ícone: tela cheia, sem a barra do navegador, e funciona sem internet.</li></ol>`
       : `<p class="small muted" style="margin:4px 0 12px">Abre em tela cheia, com ícone, e lê sem internet.</p>
       <a class="btn wide" href="${APK_URL}" rel="noopener">Baixar o app para Android</a>
       <button class="btn ghost wide" data-inst="pwa" style="margin-top:8px">Ou instalar pelo Chrome</button>
