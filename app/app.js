@@ -2961,9 +2961,9 @@ function fxTick(now) {
       // segue o caminho balançando, inclinado para onde vai; a magia sai de trás dele
       // tocou nele: para no ar e fala; quando volta a andar, se despede
       const stopped = now < (p.stop || 0);
-      if (!stopped && p.stop) { p.stop = 0; santaSay(p, 'Ho, ho, ho! Feliz Natal!', 3000, now); }
+      if (!stopped && p.stop) { p.stop = 0; if (!p.quiet && !hasGift()) santaSay(p, 'Ho, ho, ho! Feliz Natal!', 3000, now); }
       if (!stopped) p.u += p.du; if (p.u >= 1) { santaUiKill(p); return false; }
-      if (!p.said && p.u > .22 && !p.taps) { p.said = 1; santaSay(p, 'Ho, ho, ho! Feliz Natal!', 2800, now); }
+      if (!p.said && p.u > .22 && !p.taps) { p.said = 1; if (!hasGift()) santaSay(p, 'Ho, ho, ho! Feliz Natal!', 2800, now); } // depois do presente ele passa calado
       const [cx, cy0] = slAt(p.R, p.u), [nx, ny] = slAt(p.R, Math.min(1, p.u + .01)), cy = cy0 + Math.sin(t * (stopped ? 3.4 : 2.2) + p.ph) * (stopped ? 9 : 6);
       const flip = nx < cx, dx = Math.abs(nx - cx) || .001, dy = ny - cy0;
       const ang = Math.max(-.6, Math.min(.6, Math.atan2(dy, dx))) + Math.sin(t * 2.2 + p.ph + 1) * .03;
@@ -2978,9 +2978,9 @@ function fxTick(now) {
     }
     if (p.gf) {
       // presente que o Papai Noel deixou cair
-      p.k = Math.min(1, p.k + .014); const k = p.k, e = k * k * (3 - 2 * k), gx = p.x0 + (p.tx - p.x0) * e, gy = p.y0 + (p.ty - p.y0) * e - Math.sin(Math.PI * k) * 90;
+      p.k = Math.min(1, p.k + (p.away ? .02 : .014)); const k = p.k, e = k * k * (3 - 2 * k), gx = p.x0 + (p.tx - p.x0) * e, gy = p.y0 + (p.ty - p.y0) * e - Math.sin(Math.PI * k) * 90;
       x.globalAlpha = 1; x.save(); x.translate(gx, gy); x.rotate((1 - k) * 5); x.font = `${30 + 6 * k}px system-ui`; x.fillText('🎁', 0, 0); x.restore();
-      if (k >= 1) { S.set.gift = new Date().getFullYear(); save(); giftCorner(true); return false; }
+      if (k >= 1) { if (!p.away) { S.set.gift = new Date().getFullYear(); save(); giftCorner(true); } return false; }
       return true;
     }
     if (p.mg) {
@@ -3085,7 +3085,7 @@ function drawBottle(x, W, H, now, t, ending) {
   bottleUi(b, px, py, ang, now);
 }
 // o Papai Noel conversa: cada toque (na mesma visita ao app) puxa uma fala nova
-const SANTA_LINES = ['Deixa eu entregar os presentes!', 'Rapaz, você é teimoso, viu?', 'Bora, me deixa ir!', 'As renas estão ficando com frio…', 'Tá bom, tá bom: um presente pra você! 🎁', 'Ho, ho, ho! Agora eu vou mesmo!'];
+const SANTA_LINES = ['Deixa eu entregar os presentes!', 'Rapaz, você é teimoso, viu?', 'Bora, me deixa ir!', 'As renas estão ficando com frio…', 'Tá bom, tá bom: um presente pra você! 🎁'];
 function santaUi(p, cx, cy, ang, now) {
   if (!p.hit) {
     const h = p.hit = document.createElement('button'); h.className = 'fx-shit'; h.setAttribute('aria-label', 'Parar o Papai Noel');
@@ -3103,14 +3103,23 @@ function santaUi(p, cx, cy, ang, now) {
 function santaSay(p, txt, ms, now) { if (!p.bub) return; p.bub.textContent = txt; p.sayUntil = now + ms; }
 function santaTap(p) {
   const now = performance.now(); if (now - (p.lastTap || 0) < 350) return; p.lastTap = now;
-  if (now - (FX.santaT || 0) > 60000) FX.santaN = 0; FX.santaT = now; // a teimosia vale por um tempo, mesmo em outra passagem
-  const n = FX.santaN = (FX.santaN || 0) + 1; let line = SANTA_LINES[Math.min(n, SANTA_LINES.length) - 1];
-  if (line.includes('🎁') && S.set.gift === new Date().getFullYear()) line = 'Você já ganhou o seu presente, guloso! 🎁';
-  p.taps = (p.taps || 0) + 1; p.stop = now + 2600; santaSay(p, line, 2600, now);
-  if (line.includes('🎁') && S.set.gift !== new Date().getFullYear()) { const [gx, gy] = [parseFloat(p.hit.style.left) + p.w * .45, parseFloat(p.hit.style.top) + p.h * .6], [tx, ty] = giftSpot(); FX.parts.push({ gf: 1, x0: gx, y0: gy, tx, ty, k: 0 }); }
+  const gx = parseFloat(p.hit.style.left) + p.w * .45, gy = parseFloat(p.hit.style.top) + p.h * .6;
+  p.taps = (p.taps || 0) + 1;
+  if (hasGift() || FX.parts.some(q => q.gf && !q.away)) {
+    // já ganhou: o "outro presente" vai voando para fora da tela, e ele segue calado
+    p.quiet = 1; p.stop = now + 1500; santaSay(p, 'Ah, tá aqui o outro presente!', 1500, now);
+    const dir = gx < innerWidth / 2 ? 1 : -1; FX.parts.push({ gf: 1, away: 1, x0: gx, y0: gy, tx: dir > 0 ? innerWidth + 80 : -80, ty: rnd(-60, innerHeight * .3), k: 0 });
+    navigator.vibrate?.(20); return;
+  }
+  // a conversa continua de onde parou, mesmo fechando e abrindo o app
+  const n = S.set.santaN = (S.set.santaN || 0) + 1; save();
+  const line = SANTA_LINES[Math.min(n, SANTA_LINES.length) - 1];
+  p.stop = now + 2600; santaSay(p, line, 2600, now);
+  if (line.includes('🎁')) { p.quiet = 1; const [tx, ty] = giftSpot(); FX.parts.push({ gf: 1, x0: gx, y0: gy, tx, ty, k: 0 }); }
   navigator.vibrate?.(20);
 }
 // presente guardado no cantinho de baixo, à direita (fica durante o Natal)
+const hasGift = () => S.set.gift === new Date().getFullYear();
 function giftSpot() {
   const nav = document.querySelector('nav.tabs')?.getBoundingClientRect(), bottomBar = nav && nav.top > innerHeight * .6;
   return [innerWidth - 34, (bottomBar ? nav.top : innerHeight) - 34];
