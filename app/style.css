@@ -887,3 +887,13 @@ body[data-sync=pendente] #prof::after,body[data-sync=offline] #prof::after{conte
 .bb2-slit { position: absolute; z-index: 3; left: var(--x); top: 23.5%; width: 1%; height: 30%; transform: translateX(-50%); border-radius: 0 0 40% 40%;
   background: linear-gradient(rgba(70,40,25,.55), rgba(70,40,25,.18) 55%, transparent); pointer-events: none; }
 @keyframes ribup2 { from { transform: translateX(-50%) translateY(35%) rotate(var(--r)) scale(var(--s)); opacity: 0; } }
+
+/* fitas em pé sobre a capa, com a sombra deitada no pé (recortes do modelo) */
+.bb2 { padding-top: 21%; }
+.bbr { z-index: 4; bottom: 85%; width: 17.6%; transform: translateX(calc(var(--c) * -100%)) rotate(var(--r)) scale(var(--s)); transform-origin: calc(var(--c) * 100%) 96%; }
+.bbr img { -webkit-mask-image: none; mask-image: none; filter: none; }
+.bbr:hover img, .bbr:focus-visible img { filter: brightness(1.12); }
+.bbr span { left: calc(var(--c) * 100%); top: 16%; }
+.bbr:active { translate: 0 -3px; }
+@keyframes ribup2 { from { transform: translateX(calc(var(--c) * -100%)) translateY(30%) rotate(var(--r)) scale(var(--s)); opacity: 0; } }
+.bbr span { top: var(--t, 18%); }
