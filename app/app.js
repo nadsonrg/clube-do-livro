@@ -1707,13 +1707,13 @@ function bmBook(b, bms, here, total) {
   const hx = X(here);
   let prev = -1e9, fan = 0;
   const rib = bms.map((x, i) => {
-    const xp = 24 + Math.max(0, Math.min(1, x.pos / total)) * 69; // borda de trás da capa, em perspectiva
+    const xp = X(x.pos / total);
     fan = xp - prev < 5 ? fan + 1 : 0; prev = xp;
     const r = (fan % 2 ? 1 : -1) * Math.min(14, fan * 6) - (fan ? 0 : (i % 3) - 1) * 2;
     return `<button class="bbr" data-bm="${x.id}" style="--x:${xp.toFixed(2)}%;--r:${r}deg;--d:${i * 80}ms;--s:${(1 - (i % 3) * .07 + (fan ? .06 : 0)).toFixed(2)}" aria-label="Marcador ${i + 1}: ${esc(chapLabel(b, x.pos))}"><img src="img/bm-${(i % 6) + 1}.webp" alt="" draggable="false"><span>${i + 1}</span></button>`;
   }).join('');
   return `<div class="bmbook" aria-label="Seu livro com ${bms.length} marcadores">
-    <div class="bb2"><div class="bb2-book">${rib}<img class="bb2-img" src="img/bm-book.webp" alt="" draggable="false"><span class="bb2-read" style="width:${Math.max(0, hx - 7.6).toFixed(2)}%"></span></div></div>
+    <div class="bb2"><div class="bb2-book">${rib}<img class="bb2-img" src="img/bm-book.webp" alt="" draggable="false"><span class="bb2-read" style="width:${Math.max(0, hx - 7.6).toFixed(2)}%"></span>${bms.map(x => `<span class="bb2-slit" style="--x:${X(x.pos / total).toFixed(2)}%"></span>`).join('')}</div></div>
     <div class="bb-foot"><span class="bb-here" style="--x:${hx.toFixed(2)}%">você</span><span>Início</span><span class="tiny">${esc(b.title)}</span><span>Fim</span></div>
   </div>`;
 }

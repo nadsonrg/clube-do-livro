@@ -880,3 +880,10 @@ body[data-sync=pendente] #prof::after,body[data-sync=offline] #prof::after{conte
 @media (min-width:768px) and (orientation:landscape){
   #app{padding-left:88px}
 }
+
+/* fitas na frente: passam por cima da capa e entram entre as folhas */
+.bbr { z-index: 4; bottom: 70%; }
+.bbr img { -webkit-mask-image: linear-gradient(to top, transparent 0, rgba(0,0,0,.55) 7%, #000 16%); mask-image: linear-gradient(to top, transparent 0, rgba(0,0,0,.55) 7%, #000 16%); }
+.bb2-slit { position: absolute; z-index: 3; left: var(--x); top: 23.5%; width: 1%; height: 30%; transform: translateX(-50%); border-radius: 0 0 40% 40%;
+  background: linear-gradient(rgba(70,40,25,.55), rgba(70,40,25,.18) 55%, transparent); pointer-events: none; }
+@keyframes ribup2 { from { transform: translateX(-50%) translateY(35%) rotate(var(--r)) scale(var(--s)); opacity: 0; } }
