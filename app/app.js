@@ -246,6 +246,29 @@ async function toggleFull(el = document.documentElement) {
   } catch (e) { console.warn('tela cheia', e); }
   fullHelp();
 }
+// cartão "instale o app": iPhone (Tela de Início) e Android (APK ou instalar pelo Chrome)
+const APK_URL = 'https://github.com/nadsonrg/clube-do-livro/releases/latest/download/clube-do-livro.apk';
+let installEvt = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; });
+const isIOS = () => /iP(hone|od|ad)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+function installCard() {
+  if (standalone() || window.CDLAndroid || S.set.instHide || window.top !== window) return '';
+  const and = /Android/i.test(navigator.userAgent);
+  if (!isIOS() && !and) return '';
+  return `<div class="card inst" id="inst"><button class="ib x" data-inst="hide" aria-label="Fechar">×</button>
+    <b>Instale o Clube do Livro</b>
+    ${isIOS() ? `<ol class="steps"><li>Toque em <b>Compartilhar</b> ${ic('share')} na barra do Safari.</li><li>Role e escolha <b>Adicionar à Tela de Início</b>.</li><li>Abra pelo ícone: tela cheia, sem a barra do navegador, e funciona sem internet.</li></ol>`
+      : `<p class="small muted" style="margin:4px 0 12px">Abre em tela cheia, com ícone, e lê sem internet.</p>
+      <a class="btn wide" href="${APK_URL}" rel="noopener">Baixar o app para Android</a>
+      <button class="btn ghost wide" data-inst="pwa" style="margin-top:8px">Ou instalar pelo Chrome</button>
+      <p class="tiny muted" style="margin-top:8px">Ao abrir o arquivo baixado, o Android pede para permitir a instalação. É o mesmo app do site.</p>`}</div>`;
+}
+document.addEventListener('click', async e => {
+  const t = e.target.closest('[data-inst]'); if (!t) return;
+  if (t.dataset.inst === 'hide') { S.set.instHide = true; save(); $('#inst')?.remove(); return; }
+  if (installEvt) { installEvt.prompt(); const r = await installEvt.userChoice; installEvt = null; if (r.outcome === 'accepted') $('#inst')?.remove(); }
+  else fullHelp();
+});
 function fullHelp() {
   if (standalone()) return toast('O app já está em tela cheia.');
   const ios = /iP(hone|od|ad)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -326,6 +349,7 @@ function viewHome() {
         <button class="btn wide" data-openbook style="margin-top:14px">${p.pct > 0 ? 'Continuar lendo' : 'Começar a ler'} ${ic('arrow')}</button>
       </div>
     </div>
+    ${installCard()}
     <div class="meet"><div class="d"><b>${md.getDate()}</b><span>${md.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '')}</span></div>
       <div><b>Encontro do mês</b><div class="small" style="opacity:.85">${md.toLocaleDateString('pt-BR', { weekday: 'long' })}, ${esc(mt.time)} · ${esc(mt.place)}</div><div class="tiny" style="opacity:.75">${days > 0 ? `faltam ${days} dias` : days === 0 ? 'é hoje!' : 'já aconteceu'}</div></div></div>
     </div><div class="hcol">
@@ -1842,6 +1866,7 @@ async function shareSheet(title, make, waText, name = 'clube-do-livro') {
     if (!canvas) return;
     try {
       const f = new File([await blob()], name + '.png', { type: 'image/png' });
+      if (window.CDLAndroid?.shareImage) { CDLAndroid.shareImage(canvas.toDataURL('image/png'), waText || ''); return; }
       if (navigator.canShare?.({ files: [f] })) { await navigator.share({ files: [f], text: waText }); return; }
     } catch (e) { if (e?.name === 'AbortError') return; }
     toast('Aqui o compartilhamento direto não está disponível. Toque e segure a imagem, ou use Copiar.');

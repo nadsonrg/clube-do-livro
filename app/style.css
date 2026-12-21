@@ -761,3 +761,7 @@ body:has(#ratt.on) .toast, body:has(#rdtools) .toast, body:has(#rautobar) .toast
 #prof{position:relative}
 body[data-sync=pendente] #prof::after,body[data-sync=offline] #prof::after{content:'';position:absolute;right:3px;top:3px;width:10px;height:10px;border-radius:50%;background:#d4a017;border:2px solid var(--bg)}
 #rquiet.on svg{fill:none}
+.inst{position:relative}
+.inst .x{position:absolute;top:6px;right:6px;font-size:22px;line-height:1}
+.inst .steps svg{width:16px;height:16px;vertical-align:-3px}
+.inst a.btn{display:flex;justify-content:center;text-decoration:none}
