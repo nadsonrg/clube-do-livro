@@ -396,12 +396,7 @@ create policy club_presence_write on realtime.messages for insert to authenticat
 -- ---------- dados iniciais ----------
 insert into public.club (id) values (1) on conflict (id) do nothing;
 
-insert into public.books (id, title, author, year, color, blurb, cover, src, type)
-values ('00000000-0000-4000-8000-000000000001', 'Dom Casmurro', 'Machado de Assis', 1899, '#3C5A6E',
-        'Bentinho, já velho, tenta "atar as duas pontas da vida" e contar sua história com Capitu, a menina dos olhos de ressaca.',
-        'img/capa-dom.jpg', 'books/dom-casmurro.json', 'json')
-on conflict (id) do nothing;
-update public.club set month_book = '00000000-0000-4000-8000-000000000001' where month_book is null;
+-- a estante começa vazia: o admin sobe os livros pelo app
 
 -- o primeiro convite (só é criado se ainda não existe nenhum)
 insert into public.invites (code, max_uses, expires_at)
