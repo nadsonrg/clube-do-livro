@@ -11,6 +11,8 @@ const H = 3600e3;
 
 /* ---------- ícones (traço, estilo das artes) ---------- */
 const P = {
+  star: '<path d="M12 3.6l2.5 5.2 5.7.8-4.1 4 1 5.6L12 16.5l-5.1 2.7 1-5.6-4.1-4 5.7-.8z"/>',
+  chart: '<path d="M4 20h16M7 16v-5M12 16V7M17 16v-8"/>',
   home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
   users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><circle cx="17" cy="9" r="2.6"/><path d="M16 14.6c2.6-.2 4.7 1.4 5.5 4.4"/>',
   book: '<path d="M2 5.5C4.5 4 8 4 12 6c4-2 7.5-2 10-.5V19c-2.5-1.5-6-1.5-10 .5-4-2-7.5-2-10-.5z"/><path d="M12 6v13.5"/>',
@@ -112,6 +114,14 @@ function seed() {
     last: {},
   };
 }
+// notas e ata de exemplo (só no protótipo)
+function demoRates() {
+  S.demoRates = 1; const t = Date.now(), R5 = (u, stars, text, fav, h) => ({ stars, text, fav, at: t - h * H });
+  const bk = id => S.books.find(b => b.id === id), ali = bk('ali'), ira = bk('ira'), cor = bk('cor');
+  if (ali) { S.ratings.ali = { m1: R5('m1', 5, 'Machado rindo da ciência e da vaidade. Curto e afiado.', 'Bacamarte se internando sozinho no fim.', 400), m3: R5('m3', 4, 'Divertido, mas o meio arrasta um pouco.', '', 380), m4: R5('m4', 5, 'Melhor discussão que tivemos até agora.', '"A razão é o perfeito equilíbrio de todas as faculdades."', 390), m6: R5('m6', 4, '', 'A revolta dos Canjicas.', 370), m8: R5('m8', 3, 'Esperava mais da Casa Verde.', '', 360) }; ali.notes ||= 'Encontro na casa da Juliana, 7 presentes.\nDiscutimos quem é o louco de verdade e a crítica à ciência do século XIX.\nDecisão: o próximo livro será Dom Casmurro.'; }
+  if (ira) S.ratings.ira = { m2: R5('m2', 3, 'Linguagem difícil no começo, depois flui.', 'A descrição de Iracema na primeira página.', 900), m5: R5('m5', 4, 'Bonito, poético, triste.', 'Moacir, o filho do sofrimento.', 880), m7: R5('m7', 2, 'Romântico demais para mim.', '', 870) };
+  if (cor) S.ratings.cor = { m1: R5('m1', 5, 'O cortiço é o personagem principal. Genial.', 'João Romão contando moedas.', 1500), m3: R5('m3', 4, '', 'A festa no cortiço.', 1490), m5: R5('m5', 4, 'Forte e incômodo.', '', 1480), m6: R5('m6', 5, 'Leitura obrigatória.', 'Rita Baiana dançando.', 1470) };
+}
 // estado vazio do modo nuvem (preenchido pelo servidor depois do login)
 const blank = () => ({ v: 1, me: null, admin: false, spoil: false, club: { name: 'Clube do Livro', meet: { date: '', time: '', place: '' }, started: Date.now() }, members: [], books: [], monthBook: null, progress: {}, marks: [], notices: [], set: {}, last: {} });
 let S;
@@ -121,7 +131,7 @@ S.books.forEach(b => { if (b.src === 'books/dom-casmurro.epub') b.src = 'books/d
 // preferências novas entram sem apagar o que já foi salvo
 S.set = { theme: 'light', font: 'Literata', size: 19, lh: 1.6, margin: 1, bright: 100, mode: 'paged', anim: 'slide', live: true, presence: true, statL: 'chap', statR: 'pct', ...S.set };
 if ((S.set.animV || 0) < 3) { S.set.anim = 'slide'; S.set.animV = 3; }
-const fixState = () => { S.bm ||= []; S.seenAtt ||= {}; S.hist ||= {}; S.stats ||= { ms: {}, days: {} }; S.club.started ||= Date.now() - 20 * 864e5; };
+const fixState = () => { S.ratings ||= {}; if (!CLOUD && !S.demoRates) demoRates(); S.bm ||= []; S.seenAtt ||= {}; S.hist ||= {}; S.stats ||= { ms: {}, days: {} }; S.club.started ||= Date.now() - 20 * 864e5; };
 fixState();
 let cloud = null;
 const saveLocal = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { } };
@@ -767,30 +777,286 @@ function viewTimeline() {
 }
 let tlRaf;
 
-/* ---------- 6. Estante ---------- */
-function viewShelf() {
-  shell(`<div class="sec" style="margin-top:8px"><h2>Estante do clube</h2><span class="muted small">${S.books.length} livros</span></div>
-    <div class="shelf">${S.books.map(b => `<button data-b="${b.id}">${cover(b, b.id === S.monthBook ? '<span class="ribbon">DO MÊS</span>' : '')}<div class="meta"><b>${esc(b.title)}</b><span class="muted">${esc(b.month || 'Na estante')}</span></div></button>`).join('')}</div>`);
-  $('.shelf').onclick = e => { const t = e.target.closest('[data-b]'); if (t) showBook(t.dataset.b); };
+/* ---------- 6. Estante: histórico por mês, notas e relatórios ---------- */
+const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+const cap1 = s => s.replace(/^./, c => c.toUpperCase());
+// "Dezembro 2026" ou "dezembro de 2026" -> "2026-12" (para ordenar)
+function monthKey(s) {
+  const m = /([a-zà-ú]+)\s+(?:de\s+)?(\d{4})/i.exec(String(s || '').normalize('NFC'));
+  const i = m ? MESES.indexOf(m[1].toLowerCase()) : -1;
+  return i < 0 ? '' : `${m[2]}-${String(i + 1).padStart(2, '0')}`;
 }
+const monthLabel = k => { const [y, mo] = String(k || '').split('-'); return /^\d{4}$/.test(y) && MESES[+mo - 1] ? `${cap1(MESES[+mo - 1])} ${y}` : ''; };
+const keyOf = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+const RATE_LAB = ['', 'Não gostei', 'Fraco', 'Bom', 'Muito bom', 'Amei'];
+const fmt1 = v => (Math.round(v * 10) / 10).toFixed(1).replace('.', ',');
+const myRate = bid => S.ratings?.[bid]?.[S.me];
+const starsH = (v, cls = '') => `<span class="stars ${cls}" role="img" aria-label="${fmt1(v)} de 5 estrelas"><span aria-hidden="true">★★★★★</span><i aria-hidden="true" style="width:${Math.max(0, Math.min(5, v)) / 5 * 100}%">★★★★★</i></span>`;
+function rateStats(bid) {
+  const list = Object.entries(S.ratings?.[bid] || {}).filter(([u, r]) => r?.stars >= 1 && S.members.some(m => m.id === u)).map(([u, r]) => ({ u, ...r })).sort((a, z) => (z.at || 0) - (a.at || 0));
+  const dist = [0, 0, 0, 0, 0, 0]; list.forEach(r => dist[r.stars]++);
+  const n = list.length;
+  return { n, avg: n ? list.reduce((s, r) => s + r.stars, 0) / n : 0, dist, list };
+}
+function bookStats(bid) {
+  const ms = S.marks.filter(m => m.bookId === bid), N = S.members.length || 1;
+  const nReact = m => Object.values(m.reactions || {}).reduce((a, v) => a + v.length, 0);
+  const byCh = {}, byU = {};
+  ms.forEach(m => { byCh[m.ch] = (byCh[m.ch] || 0) + 1 + (m.replies?.length || 0); byU[m.userId] = (byU[m.userId] || 0) + 1; (m.replies || []).forEach(r => byU[r.userId] = (byU[r.userId] || 0) + 1); });
+  const hot = Object.entries(byCh).sort((a, z) => z[1] - a[1])[0], top = Object.entries(byU).sort((a, z) => z[1] - a[1])[0];
+  return {
+    marks: ms.length,
+    done: S.members.filter(m => prog(m.id, bid).pct >= 100).length,
+    avgP: S.members.reduce((s, m) => s + Math.min(100, prog(m.id, bid).pct || 0), 0) / N,
+    comments: ms.filter(m => m.text).length + ms.reduce((s, m) => s + (m.replies?.length || 0), 0),
+    reacts: ms.reduce((s, m) => s + nReact(m), 0),
+    hot: hot ? { ch: +hot[0], n: hot[1] } : null,
+    top: top ? { u: top[0], n: top[1] } : null,
+    best: ms.filter(m => m.quote && !isSpoiler(m)).map(m => ({ m, r: nReact(m), s: nReact(m) + (m.replies?.length || 0) * 2 })).filter(x => x.s > 0).sort((a, z) => z.s - a.s).slice(0, 3),
+  };
+}
+const chName = (b, ch) => { const t = b.meta?.ch?.[ch]?.t; return t && t.length <= 40 ? t : `Capítulo ${ch + 1}`; };
+// livro do mês que eu ainda não terminei: comentários e destaques ficam escondidos até eu pedir
+const spoilGuard = bid => bid === S.monthBook && !S.spoil && prog(S.me, bid).pct < 100;
+
+function viewShelf() {
+  const mb = book(S.monthBook);
+  const dated = S.books.filter(b => b.id !== S.monthBook && monthKey(b.month)).sort((a, z) => monthKey(z.month).localeCompare(monthKey(a.month)));
+  const loose = S.books.filter(b => b.id !== S.monthBook && !monthKey(b.month));
+  const years = []; dated.forEach(b => { const y = monthKey(b.month).slice(0, 4); let g = years.find(x => x.y === y); if (!g) years.push(g = { y, l: [] }); g.l.push(b); });
+  const rated = S.books.map(b => ({ b, st: rateStats(b.id) })).filter(x => x.st.n);
+  const allN = rated.reduce((s, x) => s + x.st.n, 0), allAvg = allN ? rated.reduce((s, x) => s + x.st.avg * x.st.n, 0) / allN : 0;
+  const best = rated.slice().sort((a, z) => z.st.avg - a.st.avg || z.st.n - a.st.n)[0];
+  const row = (b, now) => {
+    const st = rateStats(b.id), done = S.members.filter(m => prog(m.id, b.id).pct >= 100).length;
+    return `<button class="hrow${now ? ' now' : ''}" data-b="${b.id}"><div class="hcov">${cover(b)}</div><div class="hmid">
+      <span class="hmon">${now ? 'Lendo agora · ' : ''}${esc(b.month || 'Sem mês')}</span><b class="ht">${esc(b.title)}</b><span class="muted small">${esc(b.author)}</span>
+      <span class="hrate">${st.n ? `${starsH(st.avg)}<b>${fmt1(st.avg)}</b><span class="muted">· ${st.n} ${st.n > 1 ? 'notas' : 'nota'}</span>` : '<span class="muted">Sem notas ainda</span>'}${done ? `<span class="muted">· ${done} ${done > 1 ? 'terminaram' : 'terminou'}</span>` : ''}</span></div>
+      <span class="hgo">${ic('arrow')}</span></button>`;
+  };
+  shell(`<div class="sec" style="margin-top:8px"><h2>Estante do clube</h2><span class="muted small">${S.books.length} ${S.books.length > 1 ? 'livros' : 'livro'}</span></div>
+    <div class="cstats">
+      <div><b>${dated.length + (mb ? 1 : 0)}</b><span>livros no histórico</span></div>
+      <div><b>${allN ? fmt1(allAvg) : '–'}</b><span>nota média do clube</span></div>
+      <div><b>${allN}</b><span>notas dadas</span></div>
+      <div class="cbest">${best ? `<b>${esc(best.b.title)}</b><span>mais bem avaliado · ${fmt1(best.st.avg)} ★</span>` : '<b>–</b><span>mais bem avaliado</span>'}</div>
+    </div>
+    ${mb ? `<div class="hist">${row(mb, true)}</div>` : ''}
+    ${S.admin ? `<button class="btn ghost wide addh" id="addh">${ic('plus')} Adicionar livro anterior ao histórico</button>` : ''}
+    ${years.map(g => `<div class="sec hyear"><h2>${g.y}</h2><span class="muted small">${g.l.length} ${g.l.length > 1 ? 'livros' : 'livro'}</span></div><div class="hist">${g.l.map(b => row(b)).join('')}</div>`).join('')}
+    ${!years.length ? `<p class="muted small hempty">${S.admin ? 'Os livros que o clube já leu aparecem aqui, mês a mês. Use o botão acima para montar o histórico.' : 'Os livros que o clube já leu vão aparecer aqui, mês a mês.'}</p>` : ''}
+    ${loose.length ? `<div class="sec"><h2>Na estante</h2><span class="muted small">sem mês definido</span></div>
+      <div class="shelf">${loose.map(b => `<button data-b="${b.id}">${cover(b)}<div class="meta"><b>${esc(b.title)}</b><span class="muted">${esc(b.author)}</span></div></button>`).join('')}</div>` : ''}`);
+  $('main').onclick = e => { if (e.target.closest('#addh')) return addHistory(); const t = e.target.closest('[data-b]'); if (t) showBook(t.dataset.b); };
+}
+
+// admin: põe um livro já lido no histórico, com o mês
+function addHistory() {
+  const prev = new Date(); prev.setDate(1); prev.setMonth(prev.getMonth() - 1);
+  const s = sheet(`<h3>Livro anterior</h3><p class="small muted">Escolha o mês em que o clube leu o livro e depois o arquivo. Ele entra no histórico da Estante, e cada membro pode dar a nota.</p>
+    <label class="lbl">Mês da leitura<input class="f" type="month" id="hm" value="${keyOf(prev)}" max="${keyOf(new Date())}"></label>
+    <label class="drop" for="hup" style="margin-top:12px">${ic('upload').replace('<svg', '<svg style="width:28px;height:28px;margin:0 auto 6px;display:block"')}<b>Escolher arquivo</b><div class="small muted" id="hmsg">EPUB, PDF, MOBI ou TXT</div><input type="file" id="hup" accept="${Formats.ACCEPT}"></label>
+    <details class="nofile"><summary class="small">Não tenho o arquivo deste livro</summary>
+      <input class="f" id="ht" maxlength="120" placeholder="Título" style="margin-top:10px"><input class="f" id="ha" maxlength="80" placeholder="Autor" style="margin-top:8px">
+      <button class="btn sm" id="hsv" style="margin-top:10px">Pôr no histórico sem arquivo</button></details>`);
+  const month = () => monthLabel($('#hm', s).value);
+  $('#hup', s).onchange = async () => {
+    const f = $('#hup', s).files[0]; if (!f) return;
+    if (!month()) { $('#hmsg', s).textContent = 'Escolha o mês primeiro.'; return; }
+    const info = await addBookFile(f, month(), $('#hmsg', s));
+    if (info) { closeSheet(true); render(); }
+  };
+  $('#hsv', s).onclick = () => {
+    const t = $('#ht', s).value.trim(); if (!t) { $('#ht', s).focus(); return; }
+    if (!month()) return toast('Escolha o mês da leitura.');
+    S.books.push({ id: uid(), type: 'epub', title: t.slice(0, 120), author: $('#ha', s).value.trim().slice(0, 80) || 'Autor desconhecido', color: COLORS[S.books.length % COLORS.length], month: month() });
+    save(); closeSheet(true); render(); toast(`"${esc(t)}" entrou no histórico.`);
+  };
+}
+// abre, confere e guarda um arquivo de livro (admin). Devolve o livro novo ou null
+async function addBookFile(f, month, msg) {
+  const type = Formats.kind(f.name);
+  if (!type || f.size > 40e6) { msg.textContent = 'Escolha um EPUB, PDF, MOBI ou TXT de até 40 MB.'; return null; }
+  msg.textContent = 'Abrindo e conferindo…';
+  try {
+    const buf = await f.arrayBuffer(); const bk = await Formats.openBuffer(buf.slice(0), type, f.name);
+    if (!bk.chapters.length) throw new Error('vazio');
+    const id = uid(), info = { id, type, coverImg: bk.cover, title: (bk.title || f.name).slice(0, 120), author: (bk.author || 'Autor desconhecido').slice(0, 80), color: COLORS[S.books.length % COLORS.length] };
+    if (month) info.month = month;
+    if (CLOUD) { msg.textContent = 'Enviando para o clube…'; info.filePath = await cloud.upload(id, type, buf.slice(0)); await idb.put(id, buf).catch(() => { }); }
+    else { await idb.put(id, buf); info.idb = true; }
+    S.books.push(info);
+    save(); toast(`"${esc(info.title)}" foi para a estante${month ? ` (${esc(month)})` : ''}.`);
+    return info;
+  } catch (e) { console.error(e); msg.textContent = /DRM|Huffman|PDF|MOBI|selecionável/.test(e.message) ? e.message : 'Não consegui abrir este arquivo. Ele pode estar protegido (DRM) ou danificado.'; return null; }
+}
+
 function showBook(id) {
-  const b = book(id), can = !!(b.src || b.idb || b.filePath), p = prog(S.me, id);
+  const b = book(id); if (!b) return;
+  const can = !!(b.src || b.idb || b.filePath), p = prog(S.me, id), st = rateStats(id), mine = myRate(id);
   const done = S.members.filter(m => prog(m.id, id).pct >= 100).length;
   const s = sheet(`<div style="display:grid;grid-template-columns:110px minmax(0,1fr);gap:16px;align-items:start"><div style="font-size:15px">${cover(b)}</div>
-    <div><h3>${esc(b.title)}</h3><div class="muted">${esc(b.author)}${b.year ? `, ${b.year}` : ''}</div><div class="small muted" style="margin-top:6px">${esc(b.month || 'Na estante')}${b.meta ? ` · ${b.meta.ch.length} capítulos · ~${fmtTime(b.meta.total / CPM)} de leitura` : ''}</div></div></div>
+    <div><h3>${esc(b.title)}</h3><div class="muted">${esc(b.author)}${b.year ? `, ${b.year}` : ''}</div><div class="small muted" style="margin-top:6px">${esc(b.month || 'Na estante')}${b.meta ? ` · ${b.meta.ch.length} capítulos · ~${fmtTime(b.meta.total / CPM)} de leitura` : ''}</div>
+    <div class="bk-rate">${st.n ? `${starsH(st.avg, 'lg')}<b>${fmt1(st.avg)}</b><span class="muted small">${st.n} ${st.n > 1 ? 'notas' : 'nota'}</span>` : '<span class="muted small">Ninguém deu nota ainda.</span>'}</div></div></div>
     ${b.blurb ? `<p>${esc(b.blurb)}</p>` : ''}
     ${p.pct ? `<div class="kpi"><span>Seu progresso</span><b>${Math.floor(p.pct)}%</b></div><div class="bar" style="margin-bottom:14px"><i style="width:${p.pct}%"></i></div>` : ''}
     ${done ? `<p class="small muted">${done} ${done > 1 ? 'membros terminaram' : 'membro terminou'}.</p>` : ''}
-    ${can ? `<button class="btn wide" id="rd">${p.pct ? 'Continuar lendo' : 'Abrir no leitor'}</button>` : `<p class="small muted">${CLOUD ? 'O arquivo deste livro ainda não foi enviado.' : 'O arquivo deste livro não está neste protótipo.'}</p>`}
-    ${S.admin && can && id !== S.monthBook ? '<button class="btn ghost wide" id="mk" style="margin-top:10px">Definir como livro do mês</button>' : ''}`);
+    ${can ? `<button class="btn wide" id="rd">${p.pct ? 'Continuar lendo' : 'Abrir no leitor'}</button>` : `<p class="small muted">${CLOUD ? 'O arquivo deste livro não foi enviado.' : 'O arquivo deste livro não está neste protótipo.'}</p>`}
+    <div class="bk-acts"><button class="btn ghost" id="rt">${mine ? `Sua nota: <span class="gold">${'★'.repeat(mine.stars)}</span>` : `${ic('star')} Dar minha nota`}</button><button class="btn ghost" id="rp">${ic('chart')} Relatório</button></div>
+    ${S.admin ? `<div class="bk-adm"><button class="link" id="ed">${ic('pen')} Mês e ata do encontro</button>${can && id !== S.monthBook ? '<button class="link" id="mk">Definir como livro do mês</button>' : ''}</div>` : ''}`);
   $('#rd', s) && ($('#rd', s).onclick = () => { closeSheet(true); openReader(id); });
+  $('#rt', s).onclick = () => rateSheet(id, () => showBook(id));
+  $('#rp', s).onclick = () => { closeSheet(true); go('relatorio-' + id); };
+  $('#ed', s) && ($('#ed', s).onclick = () => editBook(id, () => showBook(id)));
   $('#mk', s) && ($('#mk', s).onclick = () => setMonth(id));
 }
 function setMonth(id) {
   const b = book(id); S.monthBook = id;
-  b.month ||= new Date().toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }).replace(/^./, c => c.toUpperCase()).replace(' de ', ' ');
+  b.month ||= monthLabel(keyOf(new Date()));
   S.notices.unshift({ id: uid(), icon: 'book', t: `Novo livro do mês: ${b.title}`, d: `Escolhido por ${me().name}.`, at: Date.now(), shared: true });
   save(); closeSheet(); render(); toast(`${esc(b.title)} agora é o livro do mês.`);
+}
+// nota de 1 a 5, com comentário e um destaque (cada um só mexe na sua)
+function rateSheet(bid, after) {
+  const b = book(bid), mine = myRate(bid); let v = mine?.stars || 0;
+  const s = sheet(`<h3>Sua nota</h3><p class="small muted" style="margin-top:-4px">${esc(b.title)}</p>
+    <div class="rstars" role="radiogroup" aria-label="Nota de 1 a 5">${[1, 2, 3, 4, 5].map(i => `<button role="radio" data-st="${i}" aria-label="${i} ${i > 1 ? 'estrelas' : 'estrela'}: ${RATE_LAB[i]}">★</button>`).join('')}</div>
+    <div class="rlab" id="rlab">Toque nas estrelas</div>
+    <label class="lbl">O que você achou?<textarea class="f" id="rtx" maxlength="600" placeholder="Em poucas linhas: o que funcionou, o que incomodou, para quem você indicaria…">${esc(mine?.text || '')}</textarea></label>
+    <label class="lbl">Seu destaque<input class="f" id="rfv" maxlength="300" placeholder="Uma frase, um personagem ou um momento que marcou" value="${esc(mine?.fav || '')}"></label>
+    <button class="btn wide" id="rsv" style="margin-top:14px">Salvar nota</button>
+    ${mine ? '<button class="link" id="rdel" style="margin-top:12px;color:#c0392b">Apagar minha nota</button>' : ''}
+    <p class="tiny muted" style="margin-top:12px">Todos do clube veem sua nota e o que você escreveu, no relatório do livro.</p>`);
+  const paint = () => { $$('[data-st]', s).forEach(x => { const on = +x.dataset.st <= v; x.classList.toggle('on', on); x.setAttribute('aria-checked', +x.dataset.st === v); }); $('#rlab', s).textContent = v ? `${v} de 5 · ${RATE_LAB[v]}` : 'Toque nas estrelas'; };
+  $('.rstars', s).onclick = e => { const t = e.target.closest('[data-st]'); if (!t) return; v = +t.dataset.st; paint(); t.animate?.([{ transform: 'scale(1.35)' }, { transform: 'scale(1)' }], { duration: 260, easing: 'ease-out' }); };
+  paint();
+  $('#rsv', s).onclick = () => {
+    if (!v) { toast('Escolha de 1 a 5 estrelas.'); return; }
+    ((S.ratings ||= {})[bid] ||= {})[S.me] = { stars: v, text: $('#rtx', s).value.trim().slice(0, 600), fav: $('#rfv', s).value.trim().slice(0, 300), at: Date.now() };
+    save(); closeSheet(true); toast(`Nota salva: ${'★'.repeat(v)}`); render(); after?.();
+  };
+  $('#rdel', s) && ($('#rdel', s).onclick = () => { delete S.ratings[bid][S.me]; save(); closeSheet(true); toast('Nota apagada.'); render(); after?.(); });
+}
+// admin: mês da leitura e ata do encontro
+function editBook(bid, after) {
+  const b = book(bid);
+  const s = sheet(`<h3>${esc(b.title)}</h3>
+    <label class="lbl">Mês da leitura<input class="f" type="month" id="em" value="${monthKey(b.month)}"></label>
+    <p class="tiny muted" style="margin:4px 0 0">Deixe em branco para tirar o livro do histórico.</p>
+    <label class="lbl">Ata do encontro<textarea class="f" id="en" maxlength="4000" rows="8" placeholder="O que foi discutido, as decisões, quem esteve, as frases que marcaram…">${esc(b.notes || '')}</textarea></label>
+    <button class="btn wide" id="esv" style="margin-top:14px">Salvar</button>`);
+  $('#esv', s).onclick = () => {
+    const k = $('#em', s).value;
+    b.month = k ? monthLabel(k) : ''; b.notes = $('#en', s).value.trim().slice(0, 4000);
+    save(); closeSheet(true); toast('Livro atualizado.'); render(); after?.();
+  };
+}
+
+/* ---------- relatório do livro ---------- */
+function viewReport(bid) {
+  const b = book(bid); if (!b) { go('estante'); return; }
+  const st = rateStats(bid), bs = bookStats(bid), mine = myRate(bid), N = S.members.length;
+  const said = st.list.filter(r => r.text), favs = st.list.filter(r => r.fav);
+  const guard = spoilGuard(bid) && (said.length || favs.length) && !viewReport.open?.[bid];
+  const tile = (v, l) => `<div class="tile"><b>${v}</b><span>${l}</span></div>`;
+  shell(`<div class="rep">
+    <a href="#estante" class="rep-back">${ic('back')} Estante</a>
+    <div class="rep-hero" style="--cv:${b.color}"><div class="rh-cov">${cover(b)}</div><div class="rh-txt">
+      <span class="hmon">${esc(b.month || 'Sem mês definido')}</span><h2>${esc(b.title)}</h2><div class="muted">${esc(b.author)}${b.year ? `, ${b.year}` : ''}</div>
+      <div class="rh-score">${st.n ? `<b>${fmt1(st.avg)}</b><div>${starsH(st.avg, 'lg')}<span class="small muted">${st.n} de ${N} ${N > 1 ? 'membros deram' : 'membro deu'} nota</span></div>` : '<span class="muted">Ainda sem notas. Seja a primeira pessoa a avaliar.</span>'}</div></div></div>
+    <div class="rep-acts"><button class="btn" id="rt">${mine ? `Minha nota: ${'★'.repeat(mine.stars)}` : `${ic('star')} Dar minha nota`}</button><button class="btn ghost" id="rsh">${ic('share')} Imagem</button><button class="btn ghost" id="rcp">${ic('copy')} Texto</button></div>
+    ${st.n ? `<div class="sec"><h2>Notas</h2></div><div class="card dist">${[5, 4, 3, 2, 1].map(k => `<div class="drow"><span>${k} ★</span><div class="dbar"><i style="width:${st.dist[k] / st.n * 100}%"></i></div><b>${st.dist[k]}</b></div>`).join('')}</div>` : ''}
+    <div class="sec"><h2>Em números</h2></div>
+    <div class="tiles">${tile(`${bs.done}<small>/${N}</small>`, 'terminaram')}${tile(`${Math.round(bs.avgP)}%`, 'progresso médio')}${tile(bs.marks, 'marcações')}${tile(bs.comments, 'comentários e respostas')}${tile(bs.reacts, 'reações')}${bs.hot ? tile(esc(chName(b, bs.hot.ch)), `mais comentado · ${bs.hot.n}`) : ''}${bs.top ? tile(esc(mem(bs.top.u).name), `mais participou · ${bs.top.n}`) : ''}</div>
+    <div class="sec"><h2>Quem leu</h2></div>
+    <div class="card readers">${S.members.map(m => { const r = S.ratings?.[bid]?.[m.id], pc = Math.min(100, prog(m.id, bid).pct || 0); return `<div class="wrow">${av(m, 'sm')}<b>${esc(m.name)}</b><span class="wbar"><i style="width:${pc}%"></i></span><span class="tiny muted wpc">${pc >= 100 ? 'terminou' : Math.floor(pc) + '%'}</span><span class="wst">${r ? `★ ${r.stars}` : '<span class="muted">–</span>'}</span></div>`; }).join('')}</div>
+    ${guard ? `<div class="card spoilc"><b>Comentários e destaques escondidos</b><p class="small muted">Você ainda não terminou este livro e o que foi escrito pode ter spoilers.</p><button class="btn sm ghost" id="rshow">${ic('eye')} Mostrar mesmo assim</button></div>` : `
+    <div class="sec"><h2>O que foi dito</h2></div>
+    ${said.length ? said.map(r => `<div class="said">${av(mem(r.u))}<div><div><b>${esc(mem(r.u).name)}</b> ${starsH(r.stars)}</div><p>${esc(r.text)}</p></div></div>`).join('') : '<p class="muted small">Quando alguém der nota com comentário, aparece aqui.</p>'}
+    <div class="sec"><h2>Destaques</h2></div>
+    ${favs.map(r => `<blockquote class="fav">${esc(r.fav)}<cite>${esc(mem(r.u).name)}</cite></blockquote>`).join('')}
+    ${bs.best.map(x => `<button class="bestm" data-mk="${x.m.id}"><span class="tiny muted">Trecho mais comentado</span><blockquote>${esc(x.m.quote.length > 220 ? x.m.quote.slice(0, 220) + '…' : x.m.quote)}</blockquote><span class="small muted">${esc(mem(x.m.userId).name)} · ${x.r} ${x.r === 1 ? 'reação' : 'reações'} · ${x.m.replies?.length || 0} ${(x.m.replies?.length || 0) === 1 ? 'resposta' : 'respostas'}</span></button>`).join('')}
+    ${!favs.length && !bs.best.length ? '<p class="muted small">Os destaques das notas e os trechos mais comentados aparecem aqui.</p>' : ''}`}
+    <div class="sec"><h2>Ata do encontro</h2>${S.admin ? `<button class="btn sm ghost" id="edn">${ic('pen')} ${b.notes ? 'Editar' : 'Escrever'}</button>` : ''}</div>
+    <div class="card notes">${b.notes ? `<p class="pre">${esc(b.notes)}</p>` : `<p class="muted small">${S.admin ? 'Registre aqui o que foi discutido no encontro, as decisões e as frases que marcaram. Fica guardado para os próximos relatórios.' : 'A ata deste encontro ainda não foi escrita.'}</p>`}</div>
+  </div>`);
+  $('#rt').onclick = () => rateSheet(bid);
+  $('#rsh').onclick = () => shareSheet('Relatório do livro', fmt => reportCard(bid, fmt), reportText(bid), 'relatorio');
+  $('#rcp').onclick = async () => { try { await navigator.clipboard.writeText(reportText(bid)); toast('Relatório copiado. É só colar no WhatsApp.'); } catch { toast('Não deu para copiar aqui.'); } };
+  $('#edn') && ($('#edn').onclick = () => editBook(bid));
+  $('#rshow') && ($('#rshow').onclick = () => { (viewReport.open ||= {})[bid] = 1; render(); });
+  $('main').addEventListener('click', e => { const t = e.target.closest('[data-mk]'); if (t) showMark(t.dataset.mk); });
+}
+function reportText(bid) {
+  const b = book(bid), st = rateStats(bid), bs = bookStats(bid), N = S.members.length, hide = spoilGuard(bid);
+  const L = [`📚 Relatório do Clube do Livro`, `${b.title}, de ${b.author}${b.month ? ` (${b.month})` : ''}`, ''];
+  L.push(st.n ? `⭐ Nota do clube: ${fmt1(st.avg)} de 5 (${st.n} ${st.n > 1 ? 'notas' : 'nota'})` : '⭐ Ainda sem notas');
+  L.push(`✅ ${bs.done} de ${N} terminaram · ${bs.marks} marcações · ${bs.comments} comentários`);
+  if (!hide && st.list.some(r => r.text)) { L.push('', '💬 O que foi dito:'); st.list.filter(r => r.text).forEach(r => L.push(`• ${mem(r.u).name} (${r.stars}★): ${r.text}`)); }
+  if (!hide && st.list.some(r => r.fav)) { L.push('', '✨ Destaques:'); st.list.filter(r => r.fav).forEach(r => L.push(`• “${r.fav}” (${mem(r.u).name})`)); }
+  if (b.notes) L.push('', '📝 Ata do encontro:', b.notes);
+  return L.join('\n');
+}
+// imagem do relatório (post ou story)
+async function reportCard(bid, fmt = 'post') {
+  try { await Promise.all(['700 64px "Playfair Display"', 'italic 400 40px Literata', '500 30px Inter', '700 30px Inter', '800 30px Inter'].map(f => document.fonts.load(f))); } catch { }
+  const b = book(bid), st = rateStats(bid), bs = bookStats(bid), N = S.members.length;
+  const [W, H] = SHARE_FMT[fmt], c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
+  const acc = b.color || '#C85A32', story = fmt === 'story', rr = (X, Y, w, h, r) => { x.beginPath(); x.roundRect ? x.roundRect(X, Y, w, h, r) : x.rect(X, Y, w, h); };
+  x.fillStyle = '#F5EFE6'; x.fillRect(0, 0, W, H);
+  x.fillStyle = 'rgba(38,35,32,.035)'; for (let y = 0; y < H; y += 6) x.fillRect(0, y, W, 1);
+  x.fillStyle = acc; x.globalAlpha = .9; x.beginPath(); x.arc(W + 40, -40, 300, 0, 7); x.fill(); x.globalAlpha = 1;
+  const top = story ? 190 : 90;
+  const lh = await drawLogo(x, 80, top - 52, 116), lx = lh ? 216 : 80;
+  x.fillStyle = '#262320'; x.font = '700 30px Inter'; x.fillText('Clube do Livro', lx, top);
+  x.fillStyle = '#6b5f52'; x.font = '500 24px Inter'; x.fillText(`Relatório${b.month ? ' · ' + b.month : ''}`, lx, top + 36);
+  // capa, título e nota
+  let y = top + (story ? 120 : 90);
+  await drawCover(x, b, 80, y, 220, 330);
+  x.fillStyle = '#262320'; let tf = 58; x.font = `700 ${tf}px "Playfair Display"`;
+  let tl = wrapText(x, b.title, W - 420); while (tl.length > 2 && tf > 36) { x.font = `700 ${tf -= 4}px "Playfair Display"`; tl = wrapText(x, b.title, W - 420); }
+  tl = tl.slice(0, 3); tl.forEach((l, i) => x.fillText(l, 340, y + tf + i * tf * 1.15));
+  let ty = y + tf + (tl.length - 1) * tf * 1.15 + 46;
+  x.fillStyle = '#6b5f52'; x.font = '500 30px Inter'; x.fillText(b.author, 340, ty);
+  ty = Math.max(ty + 120, y + 250);
+  if (st.n) {
+    x.fillStyle = '#262320'; x.font = '800 112px Inter'; x.fillText(fmt1(st.avg), 336, ty);
+    const sx = 336 + x.measureText(fmt1(st.avg)).width + 26;
+    x.font = '50px "Segoe UI Symbol","Noto Sans Symbols 2","Apple Symbols",sans-serif';
+    x.fillStyle = 'rgba(38,35,32,.18)'; x.fillText('★★★★★', sx, ty - 46);
+    const sw = x.measureText('★★★★★').width;
+    x.save(); x.beginPath(); x.rect(sx, ty - 110, sw * st.avg / 5, 90); x.clip(); x.fillStyle = '#d9a21b'; x.fillText('★★★★★', sx, ty - 46); x.restore();
+    x.fillStyle = '#6b5f52'; x.font = '500 26px Inter'; x.fillText(`${st.n} ${st.n > 1 ? 'notas' : 'nota'} do clube`, sx, ty - 4);
+  } else { x.fillStyle = '#6b5f52'; x.font = '500 32px Inter'; x.fillText('Ainda sem notas', 340, ty - 20); }
+  y = Math.max(y + 330, ty) + (story ? 80 : 50);
+  // distribuição
+  if (st.n) {
+    for (const k of [5, 4, 3, 2, 1]) {
+      x.fillStyle = '#262320'; x.font = '700 28px Inter'; x.fillText(`${k} ★`, 80, y + 30);
+      rr(180, y + 8, W - 340, 26, 13); x.fillStyle = 'rgba(38,35,32,.09)'; x.fill();
+      if (st.dist[k]) { rr(180, y + 8, Math.max(26, (W - 340) * st.dist[k] / st.n), 26, 13); x.fillStyle = acc; x.fill(); }
+      x.fillStyle = '#6b5f52'; x.font = '600 26px Inter'; x.textAlign = 'right'; x.fillText(String(st.dist[k]), W - 80, y + 31); x.textAlign = 'left';
+      y += story ? 56 : 46;
+    }
+    y += story ? 50 : 30;
+  }
+  // números
+  const tiles = [[`${bs.done}/${N}`, 'terminaram'], [String(bs.marks), 'marcações'], [String(bs.comments), 'comentários']], tw = (W - 160 - 40) / 3;
+  tiles.forEach(([v, l], i) => { const X = 80 + i * (tw + 20); rr(X, y, tw, 150, 26); x.fillStyle = '#fff'; x.fill(); x.fillStyle = acc; x.fillRect(X + 26, y + 26, 40, 6); x.fillStyle = '#262320'; x.font = '800 54px Inter'; x.fillText(v, X + 26, y + 96); x.fillStyle = '#6b5f52'; x.font = '500 24px Inter'; x.fillText(l, X + 26, y + 130); });
+  y += 150 + (story ? 70 : 46);
+  // um destaque
+  const fav = spoilGuard(bid) ? null : st.list.find(r => r.fav) || null, bm = !fav && bs.best[0]?.m;
+  const q = fav ? fav.fav : bm ? bm.quote : '', who = fav ? mem(fav.u).name : bm ? mem(bm.userId).name : '';
+  const room = H - y - (story ? 160 : 70);
+  if (q && room > 120) {
+    x.fillStyle = acc; x.globalAlpha = .22; x.font = '700 160px "Playfair Display", Georgia'; x.fillText('“', 64, y + 100); x.globalAlpha = 1;
+    let fs = 40; x.font = `italic 400 ${fs}px Literata, Georgia, serif`; let ql = wrapText(x, q, W - 220);
+    const maxL = Math.max(1, Math.floor((room - 60) / (fs * 1.4)));
+    if (ql.length > maxL) { ql = ql.slice(0, maxL); ql[maxL - 1] = ql[maxL - 1].replace(/\s*\S*$/, '') + '…'; }
+    x.fillStyle = '#262320'; ql.forEach((l, i) => x.fillText(l, 120, y + 60 + i * fs * 1.4));
+    x.fillStyle = '#6b5f52'; x.font = '600 26px Inter'; x.fillText(`— ${who}`, 120, y + 60 + ql.length * fs * 1.4 + 10);
+  }
+  return c;
 }
 
 /* ---------- 7. Administração ---------- */
@@ -803,7 +1069,8 @@ function viewAdmin() {
   shell(`<div class="adm">
     <div class="sec" style="margin-top:8px"><h2>Administração</h2></div>
     <div class="card"><b>Subir livro</b><p class="small muted" style="margin:4px 0 12px">Só domínio público. O arquivo é aberto e conferido aqui mesmo.</p>
-      <label class="drop" for="up">${ic('upload').replace('<svg', '<svg style="width:28px;height:28px;margin:0 auto 6px;display:block"')}<b>Escolher livro</b><div class="small muted" id="upmsg">EPUB, PDF, MOBI ou TXT · ou arraste para cá</div><input type="file" id="up" accept="${Formats.ACCEPT}"></label></div>
+      <label class="drop" for="up">${ic('upload').replace('<svg', '<svg style="width:28px;height:28px;margin:0 auto 6px;display:block"')}<b>Escolher livro</b><div class="small muted" id="upmsg">EPUB, PDF, MOBI ou TXT · ou arraste para cá</div><input type="file" id="up" accept="${Formats.ACCEPT}"></label>
+      <label class="lbl">Mês da leitura <span class="tiny muted">(opcional: para livros que o clube já leu, entra no histórico da Estante)</span><input class="f" type="month" id="upm"></label></div>
     <div class="sec"><h2>Livro do mês</h2></div>
     <div class="card"><div class="row"><select class="f" id="mb">${S.books.filter(b => b.src || b.idb || b.filePath).map(b => `<option value="${b.id}" ${b.id === S.monthBook ? 'selected' : ''}>${esc(b.title)} — ${esc(b.author)}</option>`).join('')}</select><button class="btn sm" id="mbs">Trocar</button></div></div>
     <div class="sec"><h2>Encontro</h2></div>
@@ -818,21 +1085,7 @@ function viewAdmin() {
     <div class="card">${S.members.map(memRow).join('')}</div>
   </div>`);
   const up = $('#up'), drop = $('.drop');
-  const handle = async f => {
-    if (!f) return; const msg = $('#upmsg');
-    const type = Formats.kind(f.name);
-    if (!type || f.size > 40e6) { msg.textContent = 'Escolha um EPUB, PDF, MOBI ou TXT de até 40 MB.'; return; }
-    msg.textContent = 'Abrindo e conferindo…';
-    try {
-      const buf = await f.arrayBuffer(); const bk = await Formats.openBuffer(buf.slice(0), type, f.name);
-      if (!bk.chapters.length) throw new Error('vazio');
-      const id = uid(), info = { id, type, coverImg: bk.cover, title: (bk.title || f.name).slice(0, 120), author: (bk.author || 'Autor desconhecido').slice(0, 80), color: COLORS[S.books.length % COLORS.length] };
-      if (CLOUD) { msg.textContent = 'Enviando para o clube…'; info.filePath = await cloud.upload(id, type, buf.slice(0)); await idb.put(id, buf).catch(() => { }); }
-      else { await idb.put(id, buf); info.idb = true; }
-      S.books.push(info);
-      save(); toast(`"${esc(bk.title)}" foi para a estante (${bk.chapters.length} capítulos).`); viewAdmin();
-    } catch (e) { console.error(e); msg.textContent = /DRM|Huffman|PDF|MOBI|selecionável/.test(e.message) ? e.message : 'Não consegui abrir este arquivo. Ele pode estar protegido (DRM) ou danificado.'; }
-  };
+  const handle = async f => { if (!f) return; const k = $('#upm').value; if (await addBookFile(f, k ? monthLabel(k) : '', $('#upmsg'))) viewAdmin(); };
   up.onchange = () => handle(up.files[0]);
   drop.ondragover = e => { e.preventDefault(); drop.style.borderColor = 'var(--acc)'; };
   drop.ondrop = e => { e.preventDefault(); handle(e.dataTransfer.files[0]); };
@@ -2351,6 +2604,7 @@ function render() {
   const h = location.hash.slice(1);
   if (h === 'ler') { if (!R.open) openReader(); return; }
   if (R.open) closeReader(true);
+  if (h.startsWith('relatorio-') && book(decodeURIComponent(h.slice(10)))) { route = 'estante'; S.last.route = h; viewReport(decodeURIComponent(h.slice(10))); scrollTo(0, 0); return; }
   route = ROUTES.includes(h) ? h : 'inicio';
   S.last.route = route;
   ({ inicio: viewHome, grupo: viewGroup, atividade: viewActivity, estante: viewShelf, admin: viewAdmin })[route]();

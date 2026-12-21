@@ -43,11 +43,12 @@ window.CDLCloud = function (cfg, A) {
   /* ---------- servidor → app ---------- */
   const F = {
     profile: r => ({ id: r.id, name: str(r.name, 40) || '?', color: hex(r.color, '#3C5A6E'), img: isAvatar(r.avatar) ? r.avatar : '', role: r.role === 'admin' ? 'admin' : 'member', seen: ts(r.seen_at) }),
-    book: r => ({ id: r.id, title: str(r.title, 120) || 'Sem título', author: str(r.author, 80), year: Number.isInteger(r.year) ? r.year : undefined, color: hex(r.color, '#3C5A6E'), blurb: str(r.blurb, 600), month: str(r.month, 40), coverImg: isCover(r.cover) ? r.cover : undefined, src: isSrc(r.src) ? r.src : undefined, filePath: isFile(r.file_path) ? r.file_path : undefined, type: BTYPES.includes(r.type) ? r.type : 'epub' }),
+    book: r => ({ id: r.id, title: str(r.title, 120) || 'Sem título', author: str(r.author, 80), year: Number.isInteger(r.year) ? r.year : undefined, color: hex(r.color, '#3C5A6E'), blurb: str(r.blurb, 600), month: str(r.month, 40), notes: str(r.notes, 4000), coverImg: isCover(r.cover) ? r.cover : undefined, src: isSrc(r.src) ? r.src : undefined, filePath: isFile(r.file_path) ? r.file_path : undefined, type: BTYPES.includes(r.type) ? r.type : 'epub' }),
     progress: r => ({ pos: int(r.pos) ?? 0, pct: Math.min(100, Math.max(0, +r.pct || 0)), ch: int(r.ch), off: int(r.off), max: int(r.max), done: r.done_at ? ts(r.done_at) : undefined, at: ts(r.updated_at) }),
     mark: r => ({ id: r.id, bookId: r.book_id, userId: r.user_id, ch: int(r.ch) ?? 0, start: int(r.start_off), end: int(r.end_off), pos: int(r.pos), quote: str(r.quote, 600), type: MTYPES.includes(r.type) ? r.type : 'comment', color: HEX.test(r.color || '') ? r.color : undefined, text: str(r.body, 1000), link: isLink(r.link) ? r.link : undefined, ink: ink(r.ink), at: ts(r.created_at) }),
     reply: r => ({ id: r.id, userId: r.user_id, text: str(r.body, 300), at: ts(r.created_at) }),
     bookmark: r => ({ id: r.id, bookId: r.book_id, ch: int(r.ch) ?? 0, off: int(r.off) ?? 0, pos: int(r.pos), snip: str(r.snip, 120), at: ts(r.created_at) }),
+    rating: r => ({ stars: Math.min(5, Math.max(1, int(r.stars) || 1)), text: str(r.body, 600), fav: str(r.fav, 300), at: ts(r.updated_at) }),
     notice: r => ({ id: r.id, icon: ICONS.includes(r.icon) ? r.icon : 'bell', t: str(r.title, 120), d: str(r.body, 280), at: ts(r.created_at), shared: true }),
   };
 
@@ -59,13 +60,14 @@ window.CDLCloud = function (cfg, A) {
     replies: (r, markId) => ({ id: r.id, mark_id: markId, body: str(r.text, 300).trim() || '…' }),
     reactions: (markId, emoji, u) => ({ mark_id: markId, user_id: u, emoji }),
     bookmarks: x => ({ id: x.id, book_id: x.bookId, ch: int(x.ch) ?? 0, off: int(x.off) ?? 0, pos: int(x.pos), snip: str(x.snip, 120) || null }),
+    ratings: (u, bid, r) => ({ user_id: u, book_id: bid, stars: Math.min(5, Math.max(1, int(r.stars) || 1)), body: str(r.text, 600).trim() || null, fav: str(r.fav, 300).trim() || null }),
     reading_stats: S => ({ user_id: S.me, data: { stats: S.stats, set: S.set, seenAtt: S.seenAtt, spoil: !!S.spoil } }),
     club: S => ({ id: 1, month_book: UUID.test(S.monthBook || '') ? S.monthBook : null, meet_date: /^\d{4}-\d{2}-\d{2}$/.test(S.club.meet?.date || '') ? S.club.meet.date : null, meet_time: /^\d{2}:\d{2}$/.test(S.club.meet?.time || '') ? S.club.meet.time : null, meet_place: str(S.club.meet?.place, 80) || null }),
-    books: b => ({ id: b.id, title: str(b.title, 120) || 'Sem título', author: str(b.author, 80), year: Number.isInteger(b.year) && b.year >= -3000 && b.year <= 2100 ? b.year : null, color: hex(b.color, '#3C5A6E'), blurb: str(b.blurb, 600) || null, month: str(b.month, 40) || null, cover: isCover(b.coverImg) ? b.coverImg : null, src: isSrc(b.src) ? b.src : null, file_path: isFile(b.filePath) ? b.filePath : null, type: BTYPES.includes(b.type) ? b.type : 'epub' }),
+    books: b => ({ id: b.id, title: str(b.title, 120) || 'Sem título', author: str(b.author, 80), year: Number.isInteger(b.year) && b.year >= -3000 && b.year <= 2100 ? b.year : null, color: hex(b.color, '#3C5A6E'), blurb: str(b.blurb, 600) || null, month: str(b.month, 40) || null, notes: str(b.notes, 4000).trim() || null, cover: isCover(b.coverImg) ? b.coverImg : null, src: isSrc(b.src) ? b.src : null, file_path: isFile(b.filePath) ? b.filePath : null, type: BTYPES.includes(b.type) ? b.type : 'epub' }),
     notices: n => ({ id: n.id, icon: ICONS.includes(n.icon) ? n.icon : 'bell', title: str(n.t, 120) || 'Aviso', body: str(n.d, 280) }),
   };
-  const PK = { profiles: ['id'], books: ['id'], club: ['id'], progress: ['user_id', 'book_id'], marks: ['id'], replies: ['id'], reactions: ['mark_id', 'user_id', 'emoji'], bookmarks: ['id'], notices: ['id'], reading_stats: ['user_id'] };
-  const ORDER = ['profiles', 'books', 'club', 'progress', 'marks', 'replies', 'reactions', 'bookmarks', 'notices', 'reading_stats'];
+  const PK = { profiles: ['id'], books: ['id'], club: ['id'], progress: ['user_id', 'book_id'], marks: ['id'], replies: ['id'], reactions: ['mark_id', 'user_id', 'emoji'], bookmarks: ['id'], ratings: ['user_id', 'book_id'], notices: ['id'], reading_stats: ['user_id'] };
+  const ORDER = ['profiles', 'books', 'club', 'progress', 'marks', 'replies', 'reactions', 'bookmarks', 'ratings', 'notices', 'reading_stats'];
   const pkOf = (t, r) => Object.fromEntries(PK[t].map(k => [k, r[k]]));
   // JSON com chaves em ordem (o banco reordena objetos jsonb)
   const ser = v => JSON.stringify(v, (k, x) => x && typeof x === 'object' && !Array.isArray(x) ? Object.keys(x).sort().reduce((o, y) => (o[y] = x[y], o), {}) : x);
@@ -82,6 +84,7 @@ window.CDLCloud = function (cfg, A) {
       for (const [e, who] of Object.entries(mk.reactions || {})) if (who.includes(me) && A.emojiOk(e)) o.reactions.set(mk.id + '|' + e, T.reactions(mk.id, e, me));
     }
     for (const x of S.bm) if (UUID.test(x.id) && UUID.test(x.bookId)) o.bookmarks.set(x.id, T.bookmarks(x));
+    for (const [bid, by] of Object.entries(S.ratings || {})) if (UUID.test(bid) && by[me]?.stars) o.ratings.set(bid, T.ratings(me, bid, by[me]));
     o.reading_stats.set(me, T.reading_stats(S));
     if (S.admin) {
       o.club.set(1, T.club(S));
@@ -106,7 +109,7 @@ window.CDLCloud = function (cfg, A) {
     if (kind === 'del') return q.delete().match(pk);
     if (t === 'reactions') return q.upsert(r, { onConflict: 'mark_id,user_id,emoji', ignoreDuplicates: true });
     if (t === 'notices') { const res = await q.insert(r); return res.error?.code === '23505' ? { error: null } : res; }
-    if (t === 'profiles' || t === 'club' || kind === 'upd') { const v = { ...r }; PK[t].forEach(c => delete v[c]); return q.update(v).match(pk); }
+    if (t === 'profiles' || t === 'club' || (kind === 'upd' && t !== 'ratings')) { const v = { ...r }; PK[t].forEach(c => delete v[c]); return q.update(v).match(pk); }
     return q.upsert(r, { onConflict: PK[t].join(',') });
   }
   async function sync() {
@@ -169,10 +172,11 @@ window.CDLCloud = function (cfg, A) {
   async function load() {
     const S = A.S(), me = S.me;
     const one = async q => { const { data, error } = await q; if (error) throw error; return data; };
-    const [profiles, books, club, progress, marks, reactions, replies, bms, notices, stats] = await Promise.all([
+    const [profiles, books, club, progress, marks, reactions, replies, bms, notices, stats, ratings] = await Promise.all([
       all('profiles', 'joined_at'), all('books', 'created_at'), one(sb.from('club').select('*').maybeSingle()), all('progress', 'updated_at'),
       all('marks', 'created_at'), all('reactions', 'created_at'), all('replies', 'created_at'), all('bookmarks', 'created_at'),
       one(sb.from('notices').select('*').order('created_at', { ascending: false }).limit(60)), one(sb.from('reading_stats').select('data').maybeSingle()),
+      all('ratings', 'updated_at'),
     ]);
     if (!profiles.some(p => p.id === me)) return false; // não é (mais) do clube
     S.members = profiles.map(F.profile);
@@ -189,6 +193,8 @@ window.CDLCloud = function (cfg, A) {
     for (const r of reactions) { const m = byId[r.mark_id]; if (m && A.emojiOk(r.emoji)) { const a = m.reactions[r.emoji] ||= []; if (!a.includes(r.user_id)) a.push(r.user_id); } }
     for (const r of replies) byId[r.mark_id]?.replies.push(F.reply(r));
     S.bm = bms.map(F.bookmark);
+    S.ratings = {};
+    for (const r of ratings) if (UUID.test(r.book_id || '') && UUID.test(r.user_id || '')) (S.ratings[r.book_id] ||= {})[r.user_id] = F.rating(r);
     S.notices = [...notices.map(F.notice), ...S.notices.filter(n => !n.shared)];
     const d = stats?.data;
     if (d && typeof d === 'object') {
@@ -292,6 +298,13 @@ window.CDLCloud = function (cfg, A) {
         r.user_id === me ? mineMerge('reactions', r.mark_id + '|' + r.emoji, del ? null : T.reactions(r.mark_id, r.emoji, me), del, apply) : apply();
         break;
       }
+      case 'ratings': {
+        if (!UUID.test(r.user_id || '') || !UUID.test(r.book_id || '')) return;
+        const apply = () => { const by = (S.ratings ||= {})[r.book_id] ||= {}; if (del) delete by[r.user_id]; else by[r.user_id] = F.rating(n); };
+        r.user_id === me ? mineMerge('ratings', r.book_id, del ? null : T.ratings(me, r.book_id, F.rating(n)), del, apply) : apply();
+        info.user = r.user_id;
+        break;
+      }
       case 'notices': {
         if (!UUID.test(r.id || '')) return;
         const apply = () => { const i = S.notices.findIndex(x => x.id === r.id); if (del) { if (i >= 0) S.notices.splice(i, 1); } else if (i < 0) { const x = F.notice(n); S.notices.unshift(x); info.notice = x; } };
@@ -306,7 +319,7 @@ window.CDLCloud = function (cfg, A) {
     const me = A.S().me;
     if (chan) sb.removeChannel(chan);
     chan = sb.channel('clube', { config: { private: true, presence: { key: me } } });
-    for (const t of ['profiles', 'books', 'club', 'progress', 'marks', 'reactions', 'replies', 'notices'])
+    for (const t of ['profiles', 'books', 'club', 'progress', 'marks', 'reactions', 'replies', 'notices', 'ratings'])
       chan.on('postgres_changes', { event: '*', schema: 'public', table: t }, pl => { try { onChange(t, pl); } catch (e) { console.warn('tempo real', t, e); } });
     chan.on('presence', { event: 'sync' }, () => { const on = new Set(Object.keys(chan.presenceState())); A.S().members.forEach(m => m.now = m.id !== me && on.has(m.id)); A.changed({ t: 'presence' }); });
     chan.subscribe(async st => {
@@ -352,7 +365,9 @@ window.CDLCloud = function (cfg, A) {
     if (/not confirmed|email_not_confirmed/i.test(m)) return 'Confirme seu e-mail antes de entrar: abra o link que enviamos.';
     if (/Database error|convite_invalido|unexpected_failure/i.test(m)) return 'Convite inválido, vencido ou esgotado. Peça um novo ao administrador.';
     if (/already registered|user_already_exists/i.test(m)) return 'Este e-mail já tem conta. Use "Entrar".';
-    if (/rate limit|over_email_send_rate_limit|too many/i.test(m)) return 'Muitas tentativas. Espere alguns minutos e tente de novo.';
+    if (/over_email_send_rate_limit|email rate limit/i.test(m)) return 'O clube atingiu o limite de e-mails de confirmação por hora (vale para todo mundo, não só para você). Tente de novo daqui a uma hora.';
+    if (/only request this after|request this once every/i.test(m)) return 'Espere um minuto antes de pedir outro e-mail.';
+    if (/rate limit|too many/i.test(m)) return 'Muitas tentativas. Espere alguns minutos e tente de novo.';
     if (/weak|password should/i.test(m)) return 'Senha fraca. Use pelo menos 8 caracteres, misturando letras e números.';
     if (/fetch|network/i.test(m)) return 'Sem conexão com o servidor. Confira a internet.';
     return 'Não deu certo agora. Tente de novo em instantes.';

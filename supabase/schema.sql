@@ -57,6 +57,7 @@ create table if not exists public.books (
   color      text not null default '#3C5A6E' check (color ~ '^#[0-9A-Fa-f]{6}$'),
   blurb      text check (char_length(blurb) <= 600),
   month      text check (char_length(month) <= 40),
+  notes      text check (char_length(notes) <= 4000),   -- ata / resumo do encontro (admin)
   cover      text check (cover is null or cover ~ '^img/[a-z0-9-]+\.(jpg|png)$'
                  or (cover ~ '^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$' and octet_length(cover) <= 400000)),
   src        text check (src is null or src ~ '^books/[a-z0-9-]+\.(json|epub)$'),   -- arquivo que vem junto com o site
@@ -120,6 +121,17 @@ create table if not exists public.replies (
   user_id    uuid not null default auth.uid() references public.profiles (id) on delete cascade,
   body       text not null check (char_length(btrim(body)) between 1 and 300),
   created_at timestamptz not null default now()
+);
+
+-- nota de cada membro para cada livro (1 a 5), com comentário e um destaque
+create table if not exists public.ratings (
+  user_id    uuid not null default auth.uid() references public.profiles (id) on delete cascade,
+  book_id    uuid not null references public.books (id) on delete cascade,
+  stars      smallint not null check (stars between 1 and 5),
+  body       text check (char_length(body) <= 600),
+  fav        text check (char_length(fav) <= 300),
+  updated_at timestamptz not null default now(),
+  primary key (user_id, book_id)
 );
 
 create table if not exists public.bookmarks (
@@ -254,7 +266,7 @@ $$;
 do $$
 declare t text;
 begin
-  foreach t in array array['marks', 'replies', 'bookmarks', 'reactions'] loop
+  foreach t in array array['marks', 'replies', 'bookmarks', 'reactions', 'ratings'] loop
     execute format('drop trigger if exists keep_owner on public.%I', t);
     execute format('create trigger keep_owner before update on public.%I for each row execute function public.keep_owner()', t);
   end loop;
@@ -274,6 +286,8 @@ drop trigger if exists touch_club on public.club;
 create trigger touch_club before update on public.club for each row execute function public.touch();
 drop trigger if exists touch_stats on public.reading_stats;
 create trigger touch_stats before insert or update on public.reading_stats for each row execute function public.touch();
+drop trigger if exists touch_ratings on public.ratings;
+create trigger touch_ratings before insert or update on public.ratings for each row execute function public.touch();
 
 -- ---------- RLS (regras de acesso no banco) ----------
 alter table public.club             enable row level security;
@@ -288,6 +302,7 @@ alter table public.replies          enable row level security;
 alter table public.bookmarks        enable row level security;
 alter table public.notices          enable row level security;
 alter table public.reading_stats    enable row level security;
+alter table public.ratings          enable row level security;
 
 -- visitantes sem login não acessam nada
 revoke all on all tables in schema public from anon;
@@ -356,6 +371,10 @@ create policy not_ins  on public.notices for insert to authenticated with check 
 create policy not_del  on public.notices for delete to authenticated using (public.is_admin());
 
 -- estatísticas: privadas
+create policy rat_read on public.ratings for select to authenticated using (public.is_member());
+create policy rat_ins  on public.ratings for insert to authenticated with check (user_id = auth.uid() and public.is_member());
+create policy rat_upd  on public.ratings for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+create policy rat_del  on public.ratings for delete to authenticated using (user_id = auth.uid());
 create policy stats_own on public.reading_stats for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid() and public.is_member());
 
 -- ---------- arquivos dos livros (Storage) ----------
@@ -377,7 +396,7 @@ create policy books_files_delete on storage.objects for delete to authenticated 
 do $$
 declare t text;
 begin
-  foreach t in array array['club', 'profiles', 'books', 'progress', 'marks', 'reactions', 'replies', 'notices'] loop
+  foreach t in array array['club', 'profiles', 'books', 'progress', 'marks', 'reactions', 'replies', 'notices', 'ratings'] loop
     if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
       execute format('alter publication supabase_realtime add table public.%I', t);
     end if;
