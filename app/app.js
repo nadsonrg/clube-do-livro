@@ -249,7 +249,8 @@ function shell(body) {
   const m = me();
   const tab = (r, label, icon) => `<a href="#${r}" class="${route === r ? 'on' : ''}">${ic(icon)}<span>${label}</span></a>`;
   requestAnimationFrame(hideSplash);
-  app.innerHTML = `<header class="top"><span class="logo brand" role="img" aria-label="Clube do Livro"></span><span class="grow"></span>
+  if (route !== FX.route) { FX.route = route; setTimeout(() => seasonFx(), 500); }
+  app.innerHTML = `<header class="top"><span class="logo-w"><span class="logo brand" role="img" aria-label="Clube do Livro"></span>${seasonOrn()}</span><span class="grow"></span>
     <button class="ib" id="bell" aria-label="Avisos">${ic('bell')}<span class="pip"></span></button>
     ${S.admin ? `<button class="ib" id="adm" aria-label="Administração" ${route === 'admin' ? 'style="color:var(--acc)"' : ''}>${ic('gear')}</button>` : ''}
     <button class="ib" id="prof" aria-label="Meu perfil">${av(m, 'sm')}</button></header>
@@ -415,7 +416,7 @@ function viewHome() {
   const avg = Math.round(S.members.reduce((a, m) => a + prog(m.id, b.id).pct, 0) / S.members.length);
   const mt = S.club.meet, md = new Date(mt.date + 'T12:00'), days = Math.round((md - new Date(new Date().toDateString())) / 864e5);
   const recent = S.marks.filter(m => m.bookId === b.id && m.userId !== S.me && !isSpoiler(m)).sort((x, y) => y.at - x.at).slice(0, 2);
-  shell(`<div class="hgrid"><div class="hcol">
+  shell(`${seasonHello()}<div class="hgrid"><div class="hcol">
     <div class="card month">
       <button class="cvbtn" data-openbook aria-label="Abrir ${esc(b.title)}">${cover(b)}</button>
       <div>
@@ -439,7 +440,7 @@ function viewHome() {
     ${recent.length ? `<div class="sec"><h2>Novas marcações</h2><a href="#atividade">Ver atividade</a></div>${recent.map(actCard).join('')}` : ''}
   </div></div>
   <div id="insta">${instaHtml()}</div>`);
-  bindActs(); loadInsta();
+  bindActs(); loadInsta(); bindHello();
 }
 /* ---------- Instagram do clube: os posts chegam todo dia pelo build (tools/insta.py) ---------- */
 const IG_USER = 'umblogeumlivro';
@@ -528,11 +529,12 @@ function showProfile() {
     <div class="kpi" style="margin:18px 0 6px"><span>${esc(b.title)}</span><b>${Math.floor(p.pct)}%</b></div><div class="bar"><i style="width:${p.pct}%"></i></div>
     <div class="mystats">${[['Marcações', mine.length], ['Comentários', mine.filter(x => x.text).length], ['Marcadores', S.bm.filter(x => x.bookId === b.id).length], ['Tempo lendo', fmtTime(Object.values(S.stats.ms[b.id] || {}).reduce((a, v) => a + v, 0) / 60000 || 0)]].map(([k, v]) => `<div><b>${v}</b><span>${k}</span></div>`).join('')}</div>
     <button class="btn slate wide" id="card">${ic('spark')} Ver meu card de leitura</button>
+    ${lookToggles()}
     <div class="optl">Preferências</div>${prefToggles()}
     ${CLOUD ? `<button class="btn ghost wide" id="pwd" style="margin-bottom:10px">${ic('pen')} Trocar senha</button>` : ''}
     <button class="btn ghost wide" id="logout">${ic('out')} Sair</button>
     ${CLOUD ? (S.admin ? '' : '<button class="link" id="leave" style="display:block;margin:16px auto 0;color:#c0392b">Sair do clube e apagar meus dados</button>') : '<button class="link" id="reset" style="display:block;margin:16px auto 0">Recomeçar o protótipo do zero</button>'}`);
-  bindPrefs(s);
+  bindPrefs(s); bindLook(s);
   $('#pwd', s) && ($('#pwd', s).onclick = () => askNewPw());
   const setImg = v => { me().img = v; save(); toast('Foto atualizada.'); closeSheet(true); render(); showProfile(); };
   $('#ph', s).onchange = async e => { const f = e.target.files[0]; if (!f) return; try { setImg(await photoFrom(f)); } catch { toast('Não consegui abrir essa imagem.'); } };
@@ -1168,6 +1170,7 @@ function viewAdmin() {
     <div class="sec"><h2>Encontro</h2></div>
     <div class="card"><div class="row"><input class="f" type="date" id="md" value="${S.club.meet.date}"><input class="f" type="time" id="mt" value="${S.club.meet.time}" style="max-width:130px"></div>
       <input class="f" id="mp" style="margin-top:10px" value="${esc(S.club.meet.place)}" placeholder="Local"><button class="btn sm" id="ms" style="margin-top:10px">Salvar encontro</button></div>
+    ${seasonAdminHtml()}
     <div class="sec"><h2>Aviso para o grupo</h2></div>
     <div class="card"><textarea class="f" id="nt" placeholder="Ex.: Quem já passou do capítulo 60, cuidado com spoilers!" maxlength="280"></textarea><button class="btn sm" id="nts" style="margin-top:10px">Publicar aviso</button></div>
     ${CLOUD ? `<div class="sec"><h2>Cadastrar membro</h2></div>
@@ -1191,6 +1194,7 @@ function viewAdmin() {
   $('#mbs').onclick = () => $('#mb').value !== S.monthBook && setMonth($('#mb').value);
   $('#ms').onclick = () => { S.club.meet = { date: $('#md').value || S.club.meet.date, time: $('#mt').value || S.club.meet.time, place: $('#mp').value.trim().slice(0, 80) || 'Local a combinar' }; save(); toast('Encontro salvo.'); };
   $('#nts').onclick = () => { const t = $('#nt').value.trim(); if (!t) return; S.notices.unshift({ id: uid(), icon: 'bell', t: `Aviso de ${me().name}`, d: t.slice(0, 280), at: Date.now(), shared: true }); save(); $('#nt').value = ''; toast('Aviso publicado para o grupo.'); };
+  bindSeasonAdmin();
   if (CLOUD) { adminCloud(); return; }
   $('#cp').onclick = async () => { try { await navigator.clipboard.writeText(`Você foi convidado para o ${S.club.name}! Código: ${S.club.code}\n${link}`); toast('Convite copiado.'); } catch { toast('Não deu para copiar. Código: ' + esc(S.club.code)); } };
   $('#ng').onclick = () => { S.club.code = Array.from({ length: 8 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.random() * 31 | 0]).join(''); save(); $('#cd').textContent = S.club.code; toast('Novo código gerado. O antigo deixou de valer.'); };
@@ -1629,7 +1633,7 @@ function pageRange() {
   if (S.set.mode === 'paged') return [a, R.page + 1 < R.pages ? firstOffset(R.page + 1) : len + 1];
   const b = firstOffset(null, R.pageEl.clientHeight - 40); return [a, b > a ? b : len + 1];
 }
-window.__cdl = { R, get S() { return S; }, save: () => save(), get cloud() { return cloud; }, show: (c, o) => show(c, o), firstOffset: () => firstOffset(), toOffset: o => toOffset(o), applySettings: () => applySettings(), jump: pos => { R.jump = { pos, turns: 0 }; offerJump(); } };
+window.__cdl = { R, get S() { return S; }, seasonNow: d => seasonNow(d), save: () => save(), get cloud() { return cloud; }, show: (c, o) => show(c, o), firstOffset: () => firstOffset(), toOffset: o => toOffset(o), applySettings: () => applySettings(), jump: pos => { R.jump = { pos, turns: 0 }; offerJump(); } };
 R.rerender = () => { const off = R.anchor ?? firstOffset(); render1(R.ch); toOffset(off); afterMove(off); };
 
 // virada de página com animação: deslizar, folhear (curl), esmaecer ou nenhuma
@@ -2793,7 +2797,194 @@ function adminCloud() {
 }
 
 /* ---------- roteador ---------- */
+/* ---------- Aparência: claro/escuro e temas da época ---------- */
+// datas móveis: Páscoa (algoritmo de Meeus) e Carnaval (47 dias antes)
+function easter(y) {
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const mo = Math.floor((h + l - 7 * m + 114) / 31), da = ((h + l - 7 * m + 114) % 31) + 1;
+  return new Date(y, mo - 1, da);
+}
+const addD = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const md = (y, s) => { const [m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+// cada tema: cor de destaque, enfeite ao lado da logo, saudação, efeito animado e quando entra sozinho
+const SEASONS = {
+  natal:     { name: 'Natal', emoji: '🎄', hello: 'Boas festas, clube! Que tenha livro embaixo da árvore.', acc: '#B3262E', acc2: '#E25B5B', fx: 'snow', when: y => [md(y, '12-01'), md(y, '12-25')] },
+  anonovo:   { name: 'Ano Novo', emoji: '🥂', hello: 'Feliz ano novo! Que venham as próximas leituras.', acc: '#A97C17', acc2: '#E6BC4E', fx: 'fireworks', when: y => [md(y - 1, '12-26'), md(y, '01-06')], also: y => [md(y, '12-26'), md(y + 1, '01-06')] },
+  carnaval:  { name: 'Carnaval', emoji: '🎭', hello: 'Bom carnaval! Um capítulo entre um bloco e outro.', acc: '#7A3EA1', acc2: '#B783DA', fx: 'confetti', when: y => { const e = easter(y); return [addD(e, -51), addD(e, -46)]; } },
+  pascoa:    { name: 'Páscoa', emoji: '🐣', hello: 'Feliz Páscoa! Chocolate e um bom livro.', acc: '#8A62B8', acc2: '#C2A3E6', fx: 'rise', emojis: ['🥚', '🐣', '🌷', '🐰'], when: y => { const e = easter(y); return [addD(e, -6), addD(e, 1)]; } },
+  livro:     { name: 'Dia Mundial do Livro', emoji: '📚', hello: '23 de abril, Dia Mundial do Livro. Hoje a leitura é festa!', acc: '#3F6B4C', acc2: '#7FB08C', fx: 'fall', emojis: ['📖', '📚', '🔖'], when: y => [md(y, '04-20'), md(y, '04-23')] },
+  namorados: { name: 'Dia dos Namorados', emoji: '💌', hello: 'Feliz Dia dos Namorados! Qual casal literário é o seu favorito?', acc: '#C2185B', acc2: '#F06292', fx: 'rise', emojis: ['❤️', '💕', '💌'], when: y => [md(y, '06-10'), md(y, '06-12')] },
+  saojoao:   { name: 'São João', emoji: '🌽', hello: 'Arraiá do clube! Bom São João pra todo mundo.', acc: '#D1452B', acc2: '#F28A4B', fx: 'embers', flags: true, when: y => [md(y, '06-01'), md(y, '06-30')] },
+  ferias:    { name: 'Férias de julho', emoji: '☀️', hello: 'Férias! Tempo bom para colocar a leitura em dia.', acc: '#0B7A8A', acc2: '#4FC3D1', fx: 'rise', emojis: ['🫧'], when: y => [md(y, '07-01'), md(y, '07-31')] },
+  primavera: { name: 'Primavera', emoji: '🌸', hello: 'Chegou a primavera. Flores e páginas novas.', acc: '#B5517A', acc2: '#E59BBB', fx: 'fall', emojis: ['🌸', '🌼', '🍃'], when: y => [md(y, '09-22'), md(y, '10-05')] },
+  criancas:  { name: 'Dia das Crianças', emoji: '🎈', hello: 'Feliz Dia das Crianças! Qual livro marcou a sua infância?', acc: '#1F6FC5', acc2: '#6FAEF0', fx: 'rise', emojis: ['🎈', '🪁', '🧸'], when: y => [md(y, '10-10'), md(y, '10-12')] },
+  halloween: { name: 'Halloween', emoji: '🎃', hello: 'Feliz Halloween! Hora de uma leitura de arrepiar.', acc: '#E0661B', acc2: '#FF9A3D', fx: 'bats', dark: true, when: y => [md(y, '10-25'), md(y, '11-02')] },
+  aniversario: { name: 'Aniversário do clube', emoji: '🎂', hello: 'Hoje o clube faz aniversário! Obrigado por cada página.', acc: '#C85A32', acc2: '#E58A5E', fx: 'confetti', when: y => { const s = new Date(S.club.started); if (Date.now() - s < 300 * 864e5) return null; const d = new Date(y, s.getMonth(), s.getDate()); return [addD(d, -1), addD(d, 1)]; } },
+};
+const FX_NAMES = { snow: 'Neve caindo', confetti: 'Confete', fireworks: 'Fogos', rise: 'Subindo (usa o emoji)', fall: 'Caindo (usa o emoji)', bats: 'Voando (usa o emoji)', embers: 'Faíscas de fogueira', none: 'Sem animação' };
+const HEX = /^#[0-9a-f]{6}$/i;
+function customSeason() {
+  const c = S.club.season?.custom; if (!c?.name) return null;
+  const emo = [...(c.emoji || '✨')].slice(0, 4).join('');
+  return { name: c.name, emoji: emo, hello: c.hello || `${c.name}!`, acc: HEX.test(c.color || '') ? c.color : '#C85A32', fx: FX_NAMES[c.fx] ? c.fx : 'fall', emojis: [emo], custom: true,
+    when: () => c.from && c.to ? [new Date(c.from + 'T00:00'), new Date(c.to + 'T23:59')] : null };
+}
+const seasonById = id => id === 'custom' ? customSeason() : SEASONS[id];
+// qual tema vale hoje: o que o admin fixou, ou o do calendário (o mais curto ganha quando dois se cruzam)
+function seasonNow(d = new Date()) {
+  const cfg = S.club.season || { mode: 'auto' };
+  if (cfg.mode === 'off') return null;
+  if (cfg.mode && cfg.mode !== 'auto') { const s = seasonById(cfg.mode); return s ? { id: cfg.mode, ...s } : null; }
+  const y = d.getFullYear(), day = new Date(d.getFullYear(), d.getMonth(), d.getDate()), hits = [];
+  const all = { ...SEASONS, ...(customSeason() ? { custom: customSeason() } : {}) };
+  for (const [id, s] of Object.entries(all)) {
+    if ((cfg.skip || []).includes(id)) continue;
+    for (const f of [s.when, s.also]) { const r = f?.(y); if (r && day >= addD(r[0], 0) && day <= r[1]) hits.push({ id, ...s, len: r[1] - r[0] }); }
+  }
+  return hits.sort((a, b) => a.len - b.len)[0] || null;
+}
+// aplica claro/escuro (da pessoa) e o tema da época (do clube, se a pessoa quiser)
+let lookKey = '';
+function applyLook() {
+  const root = document.documentElement, ui = S.set.ui || 'auto';
+  if (ui === 'auto') delete root.dataset.theme; else root.dataset.theme = ui;
+  const s = S.set.season === false ? null : seasonNow();
+  const key = ui + '|' + (s ? s.id + s.acc + s.emoji : '');
+  if (key === lookKey) return s; lookKey = key;
+  if (s) {
+    root.dataset.season = s.custom ? 'custom' : s.id;
+    root.style.setProperty('--acc', `light-dark(${s.acc},${s.acc2 || `color-mix(in srgb,${s.acc} 70%,#fff)`})`);
+    root.style.setProperty('--bg', s.dark ? `light-dark(color-mix(in srgb,${s.acc} 9%,#F5EFE6),#18131c)` : `light-dark(color-mix(in srgb,${s.acc} 6%,#F5EFE6),color-mix(in srgb,${s.acc} 7%,#1d1a17))`);
+    root.style.setProperty('--card', s.dark ? 'light-dark(#fffaf3,#241d29)' : `light-dark(color-mix(in srgb,${s.acc} 2%,#fffaf3),color-mix(in srgb,${s.acc} 5%,#29241f))`);
+  } else { delete root.dataset.season; ['--acc', '--bg', '--card'].forEach(v => root.style.removeProperty(v)); }
+  return s;
+}
+const seasonOrn = () => { const s = S.set.season === false ? null : seasonNow(); return s ? `<span class="orn" aria-hidden="true">${esc(s.emoji)}</span>` : ''; };
+// saudação no Início (some quando a pessoa fecha, até o próximo tema)
+function seasonHello() {
+  const s = S.set.season === false ? null : seasonNow(); if (!s) return '';
+  const tag = s.id + new Date().getFullYear(); if (S.set.helloOff === tag) return '';
+  return `<div class="card season-hi" data-tag="${tag}"><span class="se">${esc(s.emoji)}</span><div><b>${esc(s.name)}</b><span class="small muted">${esc(s.hello)}</span></div><button class="ib" id="hix" aria-label="Fechar">${ic('x')}</button></div>`;
+}
+function bindHello() { const x = $('#hix'); if (x) x.onclick = () => { S.set.helloOff = x.closest('.season-hi').dataset.tag; save(); x.closest('.season-hi').remove(); }; }
+
+// animações da época: um canvas leve por cima do app, alguns segundos ao abrir cada tela
+const FX = { raf: 0, until: 0, parts: [], cv: null, s: null, t0: 0 };
+function seasonFx(force) {
+  const s = force || (S.set.season === false ? null : seasonNow());
+  if (!s || s.fx === 'none' || S.set.fx === false || R.open || document.hidden || (!force && matchMedia('(prefers-reduced-motion: reduce)').matches)) return stopFx();
+  let cv = FX.cv; if (!cv) { cv = FX.cv = document.createElement('canvas'); cv.id = 'fx'; cv.setAttribute('aria-hidden', 'true'); document.body.append(cv); }
+  const dpr = Math.min(2, devicePixelRatio || 1), W = innerWidth, H = innerHeight;
+  cv.width = W * dpr; cv.height = H * dpr; cv.style.opacity = 1; cv.getContext('2d').setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (FX.s?.id !== s.id || force) FX.parts = [];
+  FX.s = s; FX.until = performance.now() + (force ? 9000 : 14000); FX.t0 = performance.now();
+  if (!FX.raf) FX.raf = requestAnimationFrame(fxTick);
+}
+function stopFx() { cancelAnimationFrame(FX.raf); FX.raf = 0; FX.parts = []; FX.cv?.remove(); FX.cv = null; }
+const rnd = (a, b) => a + Math.random() * (b - a);
+function fxSpawn(s, W, H, first) {
+  const em = s.emojis || [s.emoji], dark = matchMedia('(prefers-color-scheme: dark)').matches && document.documentElement.dataset.theme !== 'light' || document.documentElement.dataset.theme === 'dark';
+  const pick = a => a[Math.floor(Math.random() * a.length)];
+  switch (s.fx) {
+    case 'snow': return { x: rnd(0, W), y: first ? rnd(-H, H) : -10, r: rnd(1.5, 4), vy: rnd(.4, 1.1), sw: rnd(0, 6), c: dark ? 'rgba(255,255,255,.85)' : 'rgba(150,175,205,.75)' };
+    case 'confetti': return { x: rnd(0, W), y: first ? rnd(-H, 0) : -10, w: rnd(5, 9), h: rnd(8, 14), vy: rnd(1.2, 2.4), vx: rnd(-.6, .6), rot: rnd(0, 6), vr: rnd(-.12, .12), c: pick([s.acc, '#E6BC4E', '#3C5A6E', '#4E9A6E', '#E25B8C', '#7A3EA1']) };
+    case 'fall': return { e: pick(em), x: rnd(0, W), y: first ? rnd(-H, 0) : -30, sz: rnd(16, 26), vy: rnd(.5, 1.2), sw: rnd(0, 6), rot: rnd(-.5, .5), vr: rnd(-.02, .02) };
+    case 'rise': return { e: pick(em), x: rnd(0, W), y: first ? rnd(H * .4, H + 200) : H + 30, sz: rnd(18, 30), vy: -rnd(.6, 1.3), sw: rnd(0, 6) };
+    case 'embers': return { x: rnd(W * .1, W * .9), y: H + 10, r: rnd(1.2, 3), vy: -rnd(.8, 2), sw: rnd(0, 6), life: rnd(.4, 1), c: pick(['#FFB347', '#FF7A2F', '#FFD36E']) };
+    case 'bats': { const l = Math.random() < .5; return { e: s.custom ? pick(em) : '🦇', x: l ? -40 : W + 40, y: rnd(H * .08, H * .6), vx: (l ? 1 : -1) * rnd(1.4, 2.6), sz: rnd(18, 30), ph: rnd(0, 6), flip: !l }; }
+    case 'fireworks': return null;
+  }
+}
+function fxTick(now) {
+  const cv = FX.cv, s = FX.s; if (!cv || !s || R.open) return stopFx();
+  const x = cv.getContext('2d'), W = innerWidth, H = innerHeight, t = (now - FX.t0) / 1000, ending = now > FX.until;
+  x.clearRect(0, 0, W, H);
+  const max = { snow: 60, confetti: 50, fall: 14, rise: 12, embers: 40, bats: 4 }[s.fx] || 0;
+  if (!ending && s.fx !== 'fireworks') { if (!FX.parts.length) for (let i = 0; i < max * .6; i++) { const p = fxSpawn(s, W, H, true); p && FX.parts.push(p); } else if (FX.parts.length < max && Math.random() < (s.fx === 'bats' ? .015 : .3)) { const p = fxSpawn(s, W, H); p && FX.parts.push(p); } }
+  if (s.fx === 'fireworks' && !ending && Math.random() < .035) {
+    const cx = rnd(W * .15, W * .85), cy = rnd(H * .12, H * .45), c = [s.acc, '#E6BC4E', '#E25B8C', '#6FAEF0', '#fff'][Math.floor(Math.random() * 5)], n = 34;
+    for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2, v = rnd(1.5, 3.2); FX.parts.push({ fw: 1, x: cx, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1, c }); }
+  }
+  x.textAlign = 'center'; x.textBaseline = 'middle';
+  FX.parts = FX.parts.filter(p => {
+    if (p.fw) { p.x += p.vx; p.y += p.vy; p.vy += .035; p.vx *= .985; p.life -= .012; x.globalAlpha = Math.max(0, p.life); x.fillStyle = p.c; x.beginPath(); x.arc(p.x, p.y, 2.2, 0, 7); x.fill(); return p.life > 0; }
+    switch (s.fx) {
+      case 'snow': p.y += p.vy; p.x += Math.sin(t + p.sw) * .4; x.globalAlpha = .9; x.fillStyle = p.c; x.beginPath(); x.arc(p.x, p.y, p.r, 0, 7); x.fill(); return p.y < H + 10;
+      case 'confetti': p.y += p.vy; p.x += p.vx + Math.sin(t * 2 + p.rot) * .5; p.rot += p.vr; x.globalAlpha = .9; x.save(); x.translate(p.x, p.y); x.rotate(p.rot); x.scale(1, Math.cos(t * 3 + p.rot)); x.fillStyle = p.c; x.fillRect(-p.w / 2, -p.h / 2, p.w, p.h); x.restore(); return p.y < H + 20;
+      case 'fall': p.y += p.vy; p.x += Math.sin(t * .8 + p.sw) * .6; p.rot += p.vr; x.globalAlpha = .85; x.save(); x.translate(p.x, p.y); x.rotate(p.rot); x.font = `${p.sz}px system-ui`; x.fillText(p.e, 0, 0); x.restore(); return p.y < H + 40;
+      case 'rise': p.y += p.vy; p.x += Math.sin(t * .9 + p.sw) * .5; x.globalAlpha = Math.min(.9, p.y / H * 1.4); x.font = `${p.sz}px system-ui`; x.fillText(p.e, p.x, p.y); return p.y > -40;
+      case 'embers': p.y += p.vy; p.x += Math.sin(t * 3 + p.sw) * .7; p.life -= .006; x.globalAlpha = Math.max(0, p.life); x.fillStyle = p.c; x.beginPath(); x.arc(p.x, p.y, p.r, 0, 7); x.fill(); return p.life > 0 && p.y > -10;
+      case 'bats': p.x += p.vx; const yy = p.y + Math.sin(t * 4 + p.ph) * 14; x.globalAlpha = .9; x.save(); x.translate(p.x, yy); if (p.flip) x.scale(-1, 1); x.scale(1, .75 + .25 * Math.abs(Math.sin(t * 9 + p.ph))); x.font = `${p.sz}px system-ui`; x.fillText(p.e, 0, 0); x.restore(); return p.x > -60 && p.x < W + 60;
+    }
+    return false;
+  });
+  x.globalAlpha = 1;
+  if (ending && !FX.parts.length) return stopFx();
+  if (ending) cv.style.opacity = Math.max(0, 1 - (now - FX.until) / 2500);
+  if (now - FX.until > 2600) return stopFx();
+  FX.raf = requestAnimationFrame(fxTick);
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) stopFx(); });
+
+// Perfil: aparência da pessoa
+const lookToggles = () => {
+  const s = seasonNow();
+  return `<div class="optl">Aparência</div>${'<div class="seg" id="uimode">' + [['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Escuro']].map(([k, v]) => `<button data-ui="${k}" aria-pressed="${(S.set.ui || 'auto') === k}">${v}</button>`).join('') + '</div>'}
+  <p class="tiny muted" style="margin:6px 2px 10px">Automático segue o celular: escurece quando ele escurece.</p>
+  <div class="toggle"><span>Tema da época<br><span class="tiny muted">${s ? `agora: ${esc(s.emoji)} ${esc(s.name)}` : 'Natal, São João, Halloween… o admin escolhe'}</span></span><input type="checkbox" class="sw" data-look="season" ${S.set.season !== false ? 'checked' : ''}></div>
+  <div class="toggle"><span>Animações do tema<br><span class="tiny muted">neve, confete, fogos… por alguns segundos</span></span><input type="checkbox" class="sw" data-look="fx" ${S.set.fx !== false ? 'checked' : ''}></div>`;
+};
+function bindLook(el) {
+  $('#uimode', el).onclick = e => { const b = e.target.closest('[data-ui]'); if (!b) return; S.set.ui = b.dataset.ui; save(); $$('[data-ui]', el).forEach(x => x.setAttribute('aria-pressed', x === b)); applyLook(); };
+  $$('[data-look]', el).forEach(i => i.onchange = () => { S.set[i.dataset.look] = i.checked; save(); applyLook(); if (i.checked) seasonFx(); else stopFx(); render(); });
+}
+
+// Admin: tema da época do clube
+function seasonAdminHtml() {
+  const cfg = S.club.season || { mode: 'auto' }, c = cfg.custom || {}, now = seasonNow(), y = new Date().getFullYear();
+  const fmt = d => d.toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' });
+  const range = s => { const r = s.when(y); return r ? `${fmt(r[0])} a ${fmt(r[1])}` : 'depois de 1 ano de clube'; };
+  return `<div class="sec"><h2>Tema da época</h2></div>
+    <div class="card"><p class="small muted" style="margin:0 0 10px">Muda as cores do app para todo mundo, com um enfeite na logo, uma saudação no Início e uma animação rápida. Cada pessoa pode desligar no próprio perfil.${now ? ` <b>Agora: ${esc(now.emoji)} ${esc(now.name)}</b>.` : ''}</p>
+      <label class="lbl">Como escolher<select class="f" id="ssm">
+        <option value="auto" ${cfg.mode === 'auto' || !cfg.mode ? 'selected' : ''}>Automático, pelo calendário</option>
+        ${Object.entries(SEASONS).map(([k, s]) => `<option value="${k}" ${cfg.mode === k ? 'selected' : ''}>Fixar agora: ${s.emoji} ${s.name}</option>`).join('')}
+        <option value="custom" ${cfg.mode === 'custom' ? 'selected' : ''}>Fixar agora: o tema criado abaixo</option>
+        <option value="off" ${cfg.mode === 'off' ? 'selected' : ''}>Nenhum tema</option></select></label>
+      <details class="ss-cal"><summary class="small">Calendário automático (toque para desligar algum)</summary>
+        ${Object.entries(SEASONS).map(([k, s]) => `<label class="ss-row"><input type="checkbox" data-sk="${k}" ${(cfg.skip || []).includes(k) ? '' : 'checked'}><span>${s.emoji} ${s.name}</span><span class="tiny muted">${range(s)}</span><button class="link tiny" type="button" data-try="${k}">ver</button></label>`).join('')}
+      </details>
+      <div class="optl" style="margin-top:14px">Criar um tema do clube</div>
+      <div class="ss-new">
+        <input class="f" id="scn" maxlength="24" placeholder="Nome (ex.: Semana Machado de Assis)" value="${esc(c.name || '')}">
+        <div class="row"><input class="f" id="sce" maxlength="8" placeholder="Emoji" value="${esc(c.emoji || '')}" style="max-width:90px;text-align:center;font-size:20px"><input type="color" id="scc" value="${HEX.test(c.color || '') ? c.color : '#3C5A6E'}" aria-label="Cor do tema"><select class="f" id="scx">${Object.entries(FX_NAMES).map(([k, v]) => `<option value="${k}" ${(c.fx || 'fall') === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+        <input class="f" id="sch" maxlength="90" placeholder="Saudação no Início (opcional)" value="${esc(c.hello || '')}">
+        <div class="row"><label class="lbl" style="flex:1">De<input class="f" type="date" id="scf" value="${esc(c.from || '')}"></label><label class="lbl" style="flex:1">Até<input class="f" type="date" id="sct" value="${esc(c.to || '')}"></label></div>
+        <p class="tiny muted" style="margin:4px 0 0">Com datas, ele entra sozinho no automático. Sem datas, use "Fixar agora".</p>
+      </div>
+      <div class="row" style="margin-top:12px"><button class="btn sm" id="sss">Salvar tema</button><button class="btn sm ghost" id="sst" type="button">Ver animação</button></div></div>`;
+}
+function bindSeasonAdmin() {
+  const readCustom = () => {
+    const name = $('#scn').value.replace(/\s+/g, ' ').trim().slice(0, 24);
+    if (!name) return null;
+    const f = $('#scf').value, t = $('#sct').value;
+    return { name, emoji: [...$('#sce').value.trim()].slice(0, 4).join('') || '✨', color: HEX.test($('#scc').value) ? $('#scc').value : '#3C5A6E', fx: FX_NAMES[$('#scx').value] ? $('#scx').value : 'fall', hello: $('#sch').value.replace(/\s+/g, ' ').trim().slice(0, 90), from: /^\d{4}-\d{2}-\d{2}$/.test(f) ? f : '', to: /^\d{4}-\d{2}-\d{2}$/.test(t) && (!f || t >= f) ? t : '' };
+  };
+  $('#sss').onclick = () => {
+    const mode = $('#ssm').value, custom = readCustom();
+    if (mode === 'custom' && !custom) return toast('Dê um nome ao tema criado.');
+    if (custom && $('#scf').value && $('#sct').value && $('#sct').value < $('#scf').value) return toast('A data final vem antes da inicial.');
+    S.club.season = { mode, skip: $$('[data-sk]').filter(i => !i.checked).map(i => i.dataset.sk), ...(custom ? { custom } : {}) };
+    save(); applyLook(); render(); seasonFx(); toast('Tema salvo para o clube.');
+  };
+  $('#sst').onclick = () => { const m = $('#ssm').value, s = m === 'custom' ? (readCustom() && { ...customSeason(), ...readCustom(), emojis: [readCustom().emoji], acc: readCustom().color }) : m === 'auto' ? seasonNow() : SEASONS[m]; if (!s || s.fx === 'none') return toast('Esse tema não tem animação.'); seasonFx({ id: 'try' + Date.now(), ...s }); };
+  $('.ss-cal').onclick = e => { const b = e.target.closest('[data-try]'); if (b) { e.preventDefault(); seasonFx({ id: 'try' + Date.now(), ...SEASONS[b.dataset.try] }); } };
+}
+
 function render() {
+  applyLook();
   if (!S.me) { if (R.open) closeReader(true); CLOUD ? viewEntryCloud() : viewEntry(); return; }
   if (!book(S.monthBook)) { if (R.open) closeReader(true); route = location.hash.slice(1) === 'admin' && S.admin ? 'admin' : 'inicio'; if (route === 'admin') return viewAdmin(); shell(`<div class="card" style="margin-top:24px"><h3>A estante está vazia</h3><p class="muted">${S.admin ? 'Suba o primeiro livro em Administração (engrenagem lá em cima).' : 'O administrador ainda vai escolher o primeiro livro.'}</p></div>`); return; }
   const h = location.hash.slice(1);

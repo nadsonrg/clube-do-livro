@@ -24,6 +24,7 @@ create table if not exists public.club (
   meet_date   date,
   meet_time   time,
   meet_place  text check (char_length(meet_place) <= 80),
+  season      jsonb check (season is null or (jsonb_typeof(season) = 'object' and pg_column_size(season) <= 2048)),
   started_at  timestamptz not null default now(),
   updated_at  timestamptz not null default now()
 );
@@ -430,6 +431,8 @@ create policy club_presence_write on realtime.messages for insert to authenticat
 
 -- ---------- dados iniciais ----------
 insert into public.club (id) values (1) on conflict (id) do nothing;
+-- tema da época (escolhido pelo admin; o banco limita tamanho e formato)
+alter table public.club add column if not exists season jsonb check (season is null or (jsonb_typeof(season) = 'object' and pg_column_size(season) <= 2048));
 
 -- a estante começa vazia: o admin sobe os livros pelo app
 

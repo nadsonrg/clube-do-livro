@@ -65,10 +65,20 @@ window.CDLCloud = function (cfg, A) {
     ratings: (u, bid, r) => ({ user_id: u, book_id: bid, stars: dec(r.stars), body: str(r.text, 600).trim() || null, fav: str(r.fav, 300).trim() || null }),
     book_votes: v => ({ id: v.id, book_id: v.bookId, member_id: UUID.test(v.memberId || '') ? v.memberId : null, name: str(v.name, 40).trim() || '?', stars: dec(v.stars), body: str(v.text, 600).trim() || null, fav: str(v.fav, 300).trim() || null }),
     reading_stats: S => ({ user_id: S.me, data: { stats: S.stats, set: S.set, seenAtt: S.seenAtt, spoil: !!S.spoil } }),
-    club: S => ({ id: 1, month_book: UUID.test(S.monthBook || '') ? S.monthBook : null, meet_date: /^\d{4}-\d{2}-\d{2}$/.test(S.club.meet?.date || '') ? S.club.meet.date : null, meet_time: /^\d{2}:\d{2}$/.test(S.club.meet?.time || '') ? S.club.meet.time : null, meet_place: str(S.club.meet?.place, 80) || null }),
+    club: S => ({ id: 1, month_book: UUID.test(S.monthBook || '') ? S.monthBook : null, meet_date: /^\d{4}-\d{2}-\d{2}$/.test(S.club.meet?.date || '') ? S.club.meet.date : null, meet_time: /^\d{2}:\d{2}$/.test(S.club.meet?.time || '') ? S.club.meet.time : null, meet_place: str(S.club.meet?.place, 80) || null, season: cleanSeason(S.club.season) }),
     books: b => ({ id: b.id, title: str(b.title, 120) || 'Sem título', author: str(b.author, 80), year: Number.isInteger(b.year) && b.year >= -3000 && b.year <= 2100 ? b.year : null, color: hex(b.color, '#3C5A6E'), blurb: str(b.blurb, 600) || null, month: str(b.month, 40) || null, notes: str(b.notes, 4000).trim() || null, cover: isCover(b.coverImg) ? b.coverImg : null, src: isSrc(b.src) ? b.src : null, file_path: isFile(b.filePath) ? b.filePath : null, type: BTYPES.includes(b.type) ? b.type : 'epub' }),
     notices: n => ({ id: n.id, icon: ICONS.includes(n.icon) ? n.icon : 'bell', title: str(n.t, 120) || 'Aviso', body: str(n.d, 280) }),
   };
+  // tema da época: só campos conhecidos, com tamanho e formato limitados (o banco também limita)
+  function cleanSeason(v) {
+    if (!v || typeof v !== 'object') return null;
+    const MODES = ['auto', 'off', 'custom', 'natal', 'anonovo', 'carnaval', 'pascoa', 'livro', 'namorados', 'saojoao', 'ferias', 'primavera', 'criancas', 'halloween', 'aniversario'];
+    const o = { mode: MODES.includes(v.mode) ? v.mode : 'auto', skip: Array.isArray(v.skip) ? v.skip.filter(k => MODES.includes(k)).slice(0, 20) : [] };
+    const k = v.custom, D = /^\d{4}-\d{2}-\d{2}$/;
+    if (k && typeof k === 'object' && str(k.name, 24)) o.custom = { name: str(k.name, 24), emoji: [...String(k.emoji || '✨')].slice(0, 4).join(''), color: /^#[0-9a-f]{6}$/i.test(k.color || '') ? k.color : '#3C5A6E',
+      fx: ['snow', 'confetti', 'fireworks', 'rise', 'fall', 'bats', 'embers', 'none'].includes(k.fx) ? k.fx : 'fall', hello: str(k.hello, 90), from: D.test(k.from || '') ? k.from : '', to: D.test(k.to || '') ? k.to : '' };
+    return o;
+  }
   const PK = { profiles: ['id'], books: ['id'], club: ['id'], progress: ['user_id', 'book_id'], marks: ['id'], replies: ['id'], reactions: ['mark_id', 'user_id', 'emoji'], bookmarks: ['id'], ratings: ['user_id', 'book_id'], book_votes: ['id'], notices: ['id'], reading_stats: ['user_id'] };
   const ORDER = ['profiles', 'books', 'club', 'progress', 'marks', 'replies', 'reactions', 'bookmarks', 'ratings', 'book_votes', 'notices', 'reading_stats'];
   const pkOf = (t, r) => Object.fromEntries(PK[t].map(k => [k, r[k]]));
@@ -188,7 +198,7 @@ window.CDLCloud = function (cfg, A) {
     const oldBooks = Object.fromEntries(S.books.map(b => [b.id, b]));
     S.books = books.map(r => { const b = F.book(r), o = oldBooks[b.id]; if (o) { b.meta = o.meta; if (!b.coverImg && o.coverImg) b.coverImg = o.coverImg; } return b; });
     S.club.name = 'Clube do Livro';
-    if (club) { S.club.meet = { date: club.meet_date || '', time: (club.meet_time || '').slice(0, 5), place: str(club.meet_place, 80) }; S.club.started = ts(club.started_at); S.monthBook = club.month_book; }
+    if (club) { S.club.meet = { date: club.meet_date || '', time: (club.meet_time || '').slice(0, 5), place: str(club.meet_place, 80) }; S.club.started = ts(club.started_at); S.monthBook = club.month_book; S.club.season = cleanSeason(club.season); }
     if (!S.books.some(b => b.id === S.monthBook)) S.monthBook = S.books[0]?.id || null;
     S.progress = {};
     for (const r of progress) (S.progress[r.user_id] ||= {})[r.book_id] = F.progress(r);
@@ -258,8 +268,8 @@ window.CDLCloud = function (cfg, A) {
       }
       case 'club': {
         if (del) return;
-        const apply = () => { S.monthBook = n.month_book || S.monthBook; S.club.meet = { date: n.meet_date || '', time: (n.meet_time || '').slice(0, 5), place: str(n.meet_place, 80) }; };
-        if (S.admin) { const tmp = { monthBook: n.month_book, club: { meet: { date: n.meet_date || '', time: (n.meet_time || '').slice(0, 5), place: str(n.meet_place, 80) } } }; mineMerge('club', 1, T.club(tmp), false, apply); } else apply();
+        const apply = () => { S.monthBook = n.month_book || S.monthBook; S.club.meet = { date: n.meet_date || '', time: (n.meet_time || '').slice(0, 5), place: str(n.meet_place, 80) }; S.club.season = cleanSeason(n.season); };
+        if (S.admin) { const tmp = { monthBook: n.month_book, club: { meet: { date: n.meet_date || '', time: (n.meet_time || '').slice(0, 5), place: str(n.meet_place, 80) }, season: cleanSeason(n.season) } }; mineMerge('club', 1, T.club(tmp), false, apply); } else apply();
         break;
       }
       case 'progress': {

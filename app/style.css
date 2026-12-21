@@ -1075,3 +1075,25 @@ body[data-sync=pendente] #prof::after,body[data-sync=offline] #prof::after{conte
 .g-ghost .g-pg{position:absolute;left:0;top:0}
 #rgrid.leaving{opacity:0;transition:opacity .3s ease .08s}
 @media (prefers-reduced-motion:reduce){#rgrid{transition:opacity .15s;transform:none}}
+/* ---------- temas da época ---------- */
+#fx{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:19;transition:opacity .4s}
+.logo-w{position:relative;display:inline-flex}
+.logo-w .orn{position:absolute;right:-24px;top:-8px;font-size:17px;line-height:1;transform:rotate(14deg);filter:drop-shadow(0 1px 1px rgb(0 0 0/.15));animation:orn 3.2s ease-in-out infinite;pointer-events:none}
+@keyframes orn{0%,100%{transform:rotate(14deg) translateY(0)}50%{transform:rotate(4deg) translateY(-2px)}}
+.season-hi{display:flex;align-items:center;gap:14px;margin:4px 0 16px;padding:14px 12px 14px 16px;border:1px solid color-mix(in srgb,var(--acc) 30%,transparent);background:color-mix(in srgb,var(--acc) 8%,var(--card));animation:hiIn .5s cubic-bezier(.2,.8,.3,1)}
+.season-hi .se{font-size:34px;line-height:1}
+.season-hi>div{flex:1;display:flex;flex-direction:column;gap:2px}
+.season-hi b{font-family:var(--head);font-size:17px;color:var(--acc)}
+@keyframes hiIn{from{opacity:0;transform:translateY(-8px)}}
+/* São João: bandeirinhas no topo */
+:root[data-season=saojoao] header.top::after{content:"";position:absolute;left:0;right:0;bottom:-16px;height:20px;pointer-events:none;background:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='66' height='20'><path d='M0 2Q33 5 66 2' fill='none' stroke='%23866a4f' stroke-width='1'/><path d='M3 3h15v13l-7.5-4.5L3 16z' fill='%23E4572E'/><path d='M25 4h15v13l-7.5-4.5L25 17z' fill='%23F3C13A'/><path d='M47 3h15v13l-7.5-4.5L47 16z' fill='%232E86AB'/></svg>") 0 0/66px 20px repeat-x;filter:drop-shadow(0 2px 2px rgb(0 0 0/.12))}
+/* Natal e Halloween: um toque a mais nas notas e no botão de ler */
+:root[data-season=natal] .tabs .read .dot{box-shadow:0 0 0 3px color-mix(in srgb,#2E6B3F 35%,transparent)}
+:root[data-season=halloween] .tabs .read .dot{box-shadow:0 0 18px color-mix(in srgb,var(--acc) 55%,transparent)}
+/* admin */
+.ss-cal{margin:10px 0 2px}.ss-cal summary{cursor:pointer;color:var(--soft);padding:4px 0}
+.ss-row{display:grid;grid-template-columns:auto 1fr auto auto;align-items:center;gap:10px;padding:7px 2px;border-bottom:1px solid var(--line)}
+.ss-row:last-child{border-bottom:0}
+.ss-new{display:flex;flex-direction:column;gap:8px}
+.ss-new input[type=color]{width:52px;height:44px;padding:2px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+@media (prefers-reduced-motion:reduce){.logo-w .orn,.season-hi{animation:none}}
