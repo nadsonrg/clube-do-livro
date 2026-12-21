@@ -132,6 +132,8 @@ if (!S || S.v !== 1) S = CLOUD ? blank() : seed();
 S.books.forEach(b => { if (b.src === 'books/dom-casmurro.epub') b.src = 'books/dom-casmurro.json'; if (b.id === 'dom' && !b.coverImg) b.coverImg = 'img/capa-dom.jpg'; if (b.id === 'cor' && b.color === '#262320') b.color = '#7a3b2e'; });
 // preferências novas entram sem apagar o que já foi salvo
 S.set = { ui: 'dark', theme: 'light', font: 'Literata', size: 19, lh: 1.6, margin: 1, bright: 100, mode: 'paged', anim: 'slide', live: true, presence: true, statL: 'chap', statR: 'pct', ...S.set };
+// uma vez só: todo mundo começa no Natal escuro (depois cada um muda como quiser)
+if (!S.set.look2612) { S.set.ui = 'dark'; S.set.season = true; S.set.fx = true; S.set.look2612 = 1; }
 if ((S.set.animV || 0) < 3) { S.set.anim = 'slide'; S.set.animV = 3; }
 const fixState = () => { S.ratings ||= {}; S.votes ||= []; if (!CLOUD && !S.demoRates) demoRates(); S.bm ||= []; S.seenAtt ||= {}; S.hist ||= {}; S.stats ||= { ms: {}, days: {} }; S.club.started ||= Date.now() - 20 * 864e5; };
 fixState();
@@ -2886,6 +2888,8 @@ function bindHello() { const x = $('#hix'); if (x) x.onclick = () => { S.set.hel
 
 // animações da época: um canvas leve por cima do app, alguns segundos ao abrir cada tela
 const FX = { raf: 0, until: 0, parts: [], cv: null, s: null, t0: 0 };
+// o trenó do Papai Noel (imagem do clube); só carrega quando o tema de Natal está ativo
+const SANTA = { img: null, ok: false, load() { if (this.img) return; this.img = new Image(); this.img.onload = () => this.ok = true; this.img.src = 'img/papai-noel.webp'; } };
 function seasonFx(force) {
   const s = force || (S.set.season === false ? null : seasonNow());
   if (!s || s.fx === 'none' || S.set.fx === false || R.open || document.hidden || (!force && matchMedia('(prefers-reduced-motion: reduce)').matches)) return stopFx();
@@ -2893,6 +2897,7 @@ function seasonFx(force) {
   const dpr = Math.min(2, devicePixelRatio || 1), W = innerWidth, H = innerHeight;
   cv.width = W * dpr; cv.height = H * dpr; cv.style.opacity = 1; cv.getContext('2d').setTransform(dpr, 0, 0, dpr, 0, 0);
   if (FX.s?.id !== s.id || force) FX.parts = [];
+  if (s.sleigh) SANTA.load();
   FX.s = s; FX.until = force ? performance.now() + 9000 : Infinity; FX.t0 ||= performance.now(); if (force) FX.t0 = performance.now(); FX.sleigh ??= performance.now() + 3500;
   if (!FX.raf) FX.raf = requestAnimationFrame(fxTick);
 }
@@ -2922,18 +2927,30 @@ function fxTick(now) {
     for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2, v = rnd(1.5, 3.2); FX.parts.push({ fw: 1, x: cx, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1, c }); }
   }
   x.textAlign = 'center'; x.textBaseline = 'middle';
-  if (s.sleigh && !ending && now > FX.sleigh) {
+  if (s.sleigh && !ending && now > FX.sleigh && SANTA.ok) {
     FX.sleigh = now + rnd(22000, 38000);
-    FX.parts.push({ sl: 1, x: W + 160, y: rnd(H * .1, H * .3), vx: -rnd(2.2, 3), sz: W < 500 ? 26 : 34, ph: rnd(0, 6) });
+    const sw = Math.min(W < 500 ? W * .62 : 340, 360);
+    FX.parts.push({ sl: 1, x: -sw - 20, y: rnd(H * .12, H * .3), vx: rnd(1.7, 2.3) * (W < 500 ? 1 : 1.3), w: sw, h: sw * SANTA.img.height / SANTA.img.width, ph: rnd(0, 6) });
   }
+  const add = []; // o que nasce durante o quadro entra depois (o filtro trabalha numa cópia)
   FX.parts = FX.parts.filter(p => {
     if (p.sl) {
-      p.x += p.vx; const yy = p.y + Math.sin(t * 2 + p.ph) * 10 - (W + 160 - p.x) * .04, z = p.sz;
-      if (Math.random() < .5) FX.parts.push({ fw: 1, x: p.x + z * 3.3, y: yy + rnd(-4, 8), vx: rnd(.2, .8), vy: rnd(-.3, .3), life: .8, c: Math.random() < .5 ? '#FFE08A' : '#fff' });
-      x.globalAlpha = 1; x.font = `${z}px system-ui`;
-      x.fillText('🦌', p.x, yy); x.fillText('🦌', p.x + z * 1.05, yy + 2);
-      x.fillText('🛷', p.x + z * 2.3, yy + z * .18); x.font = `${z * .9}px system-ui`; x.fillText('🎅', p.x + z * 2.25, yy - z * .22);
-      return p.x > -z * 4;
+      // o trenó sobe um pouco ao atravessar, balançando; a magia sai de trás dele
+      p.x += p.vx; const prog = (p.x + p.w) / (W + p.w), yy = p.y - prog * H * .06 + Math.sin(t * 2.2 + p.ph) * 7, tilt = Math.sin(t * 2.2 + p.ph + 1) * .035 - .04;
+      const bx = p.x + p.w * .06, by = yy + p.h * .62;
+      for (let k = 0; k < 3; k++) add.push({ mg: 1, x: bx + rnd(-6, 6), y: by + rnd(-p.h * .25, p.h * .2), vx: -rnd(.3, 1.4), vy: rnd(-.25, .45), life: 1, r: rnd(1.8, 4.6), rot: rnd(0, 3), c: ['#FFE08A', '#FFF6D0', '#FFD45E', '#CFE8FF', '#FFFFFF'][Math.floor(Math.random() * 5)] });
+      x.save(); x.globalAlpha = 1; x.translate(p.x + p.w / 2, yy + p.h / 2); x.rotate(tilt);
+      x.shadowColor = 'rgba(255,220,140,.45)'; x.shadowBlur = 18; x.drawImage(SANTA.img, -p.w / 2, -p.h / 2, p.w, p.h); x.restore();
+      return p.x < W + 40;
+    }
+    if (p.mg) {
+      // estrelinha de 4 pontas que pisca e se apaga
+      p.x += p.vx; p.y += p.vy; p.vy += .012; p.vx *= .99; p.life -= .011; p.rot += .05;
+      if (p.life <= 0) return false;
+      const tw = .6 + .4 * Math.sin(t * 14 + p.rot * 5), r = p.r * (.6 + .4 * p.life);
+      x.save(); x.globalAlpha = Math.max(0, p.life) * tw; x.translate(p.x, p.y); x.rotate(p.rot); x.fillStyle = p.c; x.shadowColor = p.c; x.shadowBlur = 8;
+      x.beginPath(); for (let k = 0; k < 8; k++) { const rr = k % 2 ? r * .32 : r * 1.6, a = k * Math.PI / 4; x.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); } x.closePath(); x.fill(); x.restore();
+      return true;
     }
     if (p.fw) { p.x += p.vx; p.y += p.vy; p.vy += .035; p.vx *= .985; p.life -= .012; x.globalAlpha = Math.max(0, p.life); x.fillStyle = p.c; x.beginPath(); x.arc(p.x, p.y, 2.2, 0, 7); x.fill(); return p.life > 0; }
     switch (s.fx) {
@@ -2946,6 +2963,7 @@ function fxTick(now) {
     }
     return false;
   });
+  if (add.length) FX.parts.push(...add);
   x.globalAlpha = 1;
   if (ending && !FX.parts.length) return stopFx();
   if (ending) cv.style.opacity = Math.max(0, 1 - (now - FX.until) / 2500);
