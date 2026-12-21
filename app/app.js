@@ -3107,10 +3107,10 @@ function santaTap(p) {
   p.taps = (p.taps || 0) + 1;
   if (hasGift() || FX.parts.some(q => q.gf && !q.away)) {
     // já ganhou: o "outro presente" vai voando para fora da tela, e ele segue calado
-    // alterna a fala ("outro presente" / "guloso") e o presente sempre voa para fora da tela
+    // depois do presente: 1º a bronca do guloso (sem presente), 2º um "outro presente" que voa para fora da tela, e assim por diante
     const g = S.set.santaG = ((S.set.santaG || 0) + 1) % 2; save(); p.quiet = 1; p.stop = now + 1800;
-    santaSay(p, g ? 'Ah, tá aqui o outro presente!' : 'Você já ganhou o seu presente, guloso! 🎁', 1800, now);
-    const dir = gx < innerWidth / 2 ? 1 : -1; FX.parts.push({ gf: 1, away: 1, x0: gx, y0: gy, tx: dir > 0 ? innerWidth + 80 : -80, ty: rnd(-60, innerHeight * .3), k: 0 });
+    if (!g) { santaSay(p, 'Ah, tá aqui o outro presente!', 1800, now); const dir = gx < innerWidth / 2 ? 1 : -1; FX.parts.push({ gf: 1, away: 1, x0: gx, y0: gy, tx: dir > 0 ? innerWidth + 80 : -80, ty: rnd(-60, innerHeight * .3), k: 0 }); }
+    else santaSay(p, 'Você já ganhou o seu presente, guloso! 🎁', 1800, now); // no guloso ele não joga nada
     navigator.vibrate?.(20); return;
   }
   // a conversa continua de onde parou, mesmo fechando e abrindo o app
