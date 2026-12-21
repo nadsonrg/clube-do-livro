@@ -269,6 +269,21 @@ document.addEventListener('click', async e => {
   if (installEvt) { installEvt.prompt(); const r = await installEvt.userChoice; installEvt = null; if (r.outcome === 'accepted') $('#inst')?.remove(); }
   else fullHelp();
 });
+// ao abrir o leitor: tenta tela cheia sozinho (sem mostrar ajuda se o aparelho não deixar, como no iPhone)
+function autoFull(el) {
+  if (isFull() || window.top !== window) return;
+  const req = el.requestFullscreen || el.webkitRequestFullscreen; if (!req) return;
+  try { const r = req.call(el, { navigationUI: 'hide' }); r?.catch?.(() => { }); } catch { }
+}
+// some com as barras do leitor depois de alguns segundos; tocar no meio da página mostra de novo
+function chromeSoon(ms = 2500) {
+  clearTimeout(R.cht);
+  R.cht = setTimeout(() => {
+    if (!R.open || !R.el) return;
+    if (sheetEl || R.drawing || Date.now() - (R.barT || 0) < 4000) return chromeSoon(2500);
+    R.el.classList.add('chrome-off');
+  }, ms);
+}
 function fullHelp() {
   if (standalone()) return toast('O app já está em tela cheia.');
   const ios = /iP(hone|od|ad)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -798,6 +813,7 @@ async function openReader(bid = S.monthBook, target) {
       <input type="range" id="rsl" min="0" max="1000" value="0" aria-label="Posição no livro">
       <div class="acts"><button class="ib" id="rnotes">${ic('note')} Notas do capítulo</button><button class="ib" id="rauto" aria-label="Rolagem automática" aria-pressed="false">${ic('play')} <span>Auto</span></button><button class="ib" id="rmode">${ic('moon')} <span id="rthm"></span></button></div></div>`;
   document.body.append(el); document.body.style.overflow = 'hidden';
+  autoFull(el);
   R.el = el; R.view = $('#rview'); R.pageEl = $('#rpage'); R.c = $('#rc');
   if (location.hash !== '#ler') history.pushState(null, '', '#ler');
   $('#rx').onclick = () => closeReader();
@@ -826,6 +842,8 @@ async function openReader(bid = S.monthBook, target) {
   if (target) await show(target.ch, target.off, target.flash);
   else { const pos = p.pos || 0; const ch = chapAt(b, pos); await show(ch, pos - R.bk.chapters[ch].start); }
   R.ro = new ResizeObserver(onResize); R.ro.observe(R.view);
+  $$('.r-top,.r-bot', R.el).forEach(x => x.addEventListener('pointerdown', () => { R.barT = Date.now(); chromeSoon(5000); }));
+  chromeSoon(2500);
   addEventListener('keydown', onKey);
   document.addEventListener('selectionchange', onSel);
 }
@@ -1363,7 +1381,7 @@ function bindGestures() {
     const mk = e.target.closest('mark[data-m],.bdg'); if (mk && getSelection().isCollapsed) { const m = S.marks.find(x => x.id === mk.dataset.m); if (m && m.type === 'reaction' && !mk.classList.contains('veiled')) burst(Object.keys(m.reactions).find(k => m.reactions[k].length) || '❤️'); showMark(mk.dataset.m); return; }
     if (!getSelection().isCollapsed) return;
     const r = R.view.getBoundingClientRect(), x = (e.clientX - r.left) / r.width;
-    if (S.set.mode === 'paged' && x < .28) turn(-1); else if (S.set.mode === 'paged' && x > .72) turn(1); else R.el.classList.toggle('chrome-off');
+    if (S.set.mode === 'paged' && x < .28) turn(-1); else if (S.set.mode === 'paged' && x > .72) turn(1); else { R.el.classList.toggle('chrome-off'); if (!R.el.classList.contains('chrome-off')) chromeSoon(5000); }
   });
   R.pageEl.addEventListener('scroll', () => { clearTimeout(R.st); R.st = setTimeout(() => S.set.mode === 'scroll' && afterMove(), 250); hideSel(); }, { passive: true });
 }
