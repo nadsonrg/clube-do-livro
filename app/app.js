@@ -2940,7 +2940,8 @@ function fxTick(now) {
     for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2, v = rnd(1.5, 3.2); FX.parts.push({ fw: 1, x: cx, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1, c }); }
   }
   x.textAlign = 'center'; x.textBaseline = 'middle';
-  if (s.sleigh && !ending && now > FX.sleigh && SANTA.ok) {
+  // um Papai Noel por vez: se alguém segurou o atual com toques, o próximo espera ele ir embora
+  if (s.sleigh && !ending && now > FX.sleigh && SANTA.ok && !FX.parts.some(q => q.sl)) {
     FX.sleigh = now + rnd(22000, 38000);
     const sw = Math.min(W < 500 ? W * .62 : 340, 360), sh = sw * SANTA.img.height / SANTA.img.width;
     // cada passagem faz um caminho diferente, sempre atravessando pelo meio da tela:
@@ -2962,7 +2963,7 @@ function fxTick(now) {
       // tocou nele: para no ar e fala; quando volta a andar, se despede
       const stopped = now < (p.stop || 0);
       if (!stopped && p.stop) { p.stop = 0; if (!p.quiet && !hasGift()) santaSay(p, 'Ho, ho, ho! Feliz Natal!', 3000, now); }
-      if (!stopped) p.u += p.du; if (p.u >= 1) { santaUiKill(p); return false; }
+      if (!stopped) p.u += p.du; if (p.u >= 1) { santaUiKill(p); FX.sleigh = Math.max(FX.sleigh, now + rnd(10000, 16000)); return false; }
       if (!p.said && p.u > .22 && !p.taps) { p.said = 1; if (!hasGift()) santaSay(p, 'Ho, ho, ho! Feliz Natal!', 2800, now); } // depois do presente ele passa calado
       const [cx, cy0] = slAt(p.R, p.u), [nx, ny] = slAt(p.R, Math.min(1, p.u + .01)), cy = cy0 + Math.sin(t * (stopped ? 3.4 : 2.2) + p.ph) * (stopped ? 9 : 6);
       const flip = nx < cx, dx = Math.abs(nx - cx) || .001, dy = ny - cy0;
