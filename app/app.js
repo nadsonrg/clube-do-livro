@@ -328,8 +328,15 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 // iPhone/iPad: a tela cheia do Safari põe uma faixa cinza por cima do topo; o app instalado já ocupa a tela toda
 const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 // a faixa da hora/bateria acompanha a cor de fundo (do leitor ou do app)
+// o Android só entende a cor da faixa em #rrggbb: converte rgb() e color(srgb …)
+function hexColor(c) {
+  c = (c || '').trim(); if (/^#[0-9a-f]{3,8}$/i.test(c)) return c;
+  const n = (c.match(/[\d.]+/g) || []).map(Number); if (n.length < 3) return c;
+  const f = c.startsWith('color(') ? 255 : 1;
+  return '#' + n.slice(0, 3).map(v => Math.round(Math.min(255, v * f)).toString(16).padStart(2, '0')).join('');
+}
 function setBar(color, reader) {
-  const m = document.querySelector('meta[name="theme-color"]'); color = (color || '').trim();
+  const m = document.querySelector('meta[name="theme-color"]'); color = hexColor(color);
   if (m && color) m.content = color;
   // o iOS 26 pinta a faixa da hora a partir do fundo da página: html e body acompanham a cor do leitor
   document.documentElement.style.background = color || '';
@@ -2872,6 +2879,8 @@ function applyLook() {
   if (lk && S.set.lookSeason !== lk) { S.set.lookSeason = lk; S.set.ui = 'light'; save(); return applyLook(); }
   const key = ui + '|' + (s ? s.id + s.acc + s.emoji : '');
   queueMicrotask(() => giftCorner());
+  // faixas do Android (hora em cima, botões embaixo) com a cor do tema do app
+  if (!R.open) queueMicrotask(() => { const c = hexColor(getComputedStyle(document.body).backgroundColor); const m = document.querySelector('meta[name="theme-color"]'); if (m && c) m.content = c; document.documentElement.style.background = c; document.documentElement.style.colorScheme = document.documentElement.dataset.ui === 'dark' || S.set.ui === 'dark' ? 'dark' : 'light'; });
   if (key === lookKey) return s; lookKey = key;
   if (s) {
     root.dataset.season = s.custom ? 'custom' : s.id;
