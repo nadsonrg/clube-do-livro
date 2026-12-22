@@ -2978,7 +2978,7 @@ function fxTick(now) {
     }
     if (p.gf) {
       // presente que o Papai Noel deixou cair
-      p.k = Math.min(1, p.k + (p.away ? .02 : .014)); const k = p.k, e = k * k * (3 - 2 * k), gx = p.x0 + (p.tx - p.x0) * e, gy = p.y0 + (p.ty - p.y0) * e - Math.sin(Math.PI * k) * 90;
+      p.k = Math.min(1, p.k + (p.away ? .0075 : .011)); // o arremesso leva uns 2 s const k = p.k, e = k * k * (3 - 2 * k), gx = p.x0 + (p.tx - p.x0) * e, gy = p.y0 + (p.ty - p.y0) * e - Math.sin(Math.PI * k) * 90;
       x.globalAlpha = 1; x.save(); x.translate(gx, gy); x.rotate((1 - k) * 5); x.font = `${30 + 6 * k}px system-ui`; x.fillText('🎁', 0, 0); x.restore();
       if (k >= 1) { if (!p.away) { S.set.gift = new Date().getFullYear(); save(); giftCorner(true); } return false; }
       return true;
@@ -3089,10 +3089,13 @@ const SANTA_LINES = ['Deixa eu entregar os presentes!', 'Rapaz, você é teimoso
 function santaUi(p, cx, cy, ang, now) {
   if (!p.hit) {
     const h = p.hit = document.createElement('button'); h.className = 'fx-shit'; h.setAttribute('aria-label', 'Parar o Papai Noel');
-    h.onclick = () => santaTap(p); p.bub = document.createElement('div'); p.bub.className = 'fx-bub'; p.bub.setAttribute('aria-live', 'polite');
+    // conta no toque (pointerdown), não no soltar: ele está voando e o dedo pode escorregar
+    h.onpointerdown = e => { e.preventDefault(); santaTap(p); }; h.onclick = e => { if (e.detail === 0) santaTap(p); }; p.bub = document.createElement('div'); p.bub.className = 'fx-bub'; p.bub.setAttribute('aria-live', 'polite');
     document.body.append(h, p.bub);
   }
-  Object.assign(p.hit.style, { width: p.w * .9 + 'px', height: p.h * .85 + 'px', left: cx - p.w * .45 + 'px', top: cy - p.h * .425 + 'px', transform: `rotate(${ang}rad)` });
+  // a figura inteira (trenó, Papai Noel e renas) com uma folga em volta
+  const hw = p.w * 1.1 + 24, hh = p.h * 1.2 + 24;
+  Object.assign(p.hit.style, { width: hw + 'px', height: hh + 'px', left: cx - hw / 2 + 'px', top: cy - hh / 2 + 'px', transform: `rotate(${ang}rad)` });
   const on = now < (p.sayUntil || 0), b = p.bub;
   b.classList.toggle('on', on); if (!on) return;
   // balão em cima do Papai Noel (ou embaixo, se não couber), sem sair da tela
@@ -3108,8 +3111,8 @@ function santaTap(p) {
   if (hasGift() || FX.parts.some(q => q.gf && !q.away)) {
     // já ganhou: o "outro presente" vai voando para fora da tela, e ele segue calado
     // depois do presente: 1º a bronca do guloso (sem presente), 2º um "outro presente" que voa para fora da tela, e assim por diante
-    const g = S.set.santaG = ((S.set.santaG || 0) + 1) % 2; save(); p.quiet = 1; p.stop = now + 1800;
-    if (!g) { santaSay(p, 'Ah, tá aqui o outro presente!', 1800, now); const dir = gx < innerWidth / 2 ? 1 : -1; FX.parts.push({ gf: 1, away: 1, x0: gx, y0: gy, tx: dir > 0 ? innerWidth + 80 : -80, ty: rnd(-60, innerHeight * .3), k: 0 }); }
+    const g = S.set.santaG = ((S.set.santaG || 0) + 1) % 2; save(); p.quiet = 1; p.stop = now + (g ? 1800 : 2600);
+    if (!g) { santaSay(p, 'Ah, tá aqui o outro presente!', 2600, now); const dir = gx < innerWidth / 2 ? 1 : -1; FX.parts.push({ gf: 1, away: 1, x0: gx, y0: gy, tx: dir > 0 ? innerWidth + 80 : -80, ty: rnd(-60, innerHeight * .3), k: 0 }); }
     else santaSay(p, 'Você já ganhou o seu presente, guloso! 🎁', 1800, now); // no guloso ele não joga nada
     navigator.vibrate?.(20); return;
   }
@@ -3145,7 +3148,7 @@ function bottleNew(now) {
   const b = { st: 'in', t0: now, cork: 1, rec: 0, taps: 0, lift: 0, liftV: 0, amp: 0, dur: 1, txt: '' };
   const hit = b.hit = document.createElement('button'); hit.className = 'fx-hit'; hit.setAttribute('aria-label', 'Estourar a champanhe');
   const tip = b.tip = document.createElement('button'); tip.className = 'fx-tip'; tip.tabIndex = -1; tip.setAttribute('aria-live', 'polite');
-  hit.onclick = tip.onclick = () => tapBottle(b);
+  hit.onpointerdown = tip.onpointerdown = e => { e.preventDefault(); tapBottle(b); }; hit.onclick = tip.onclick = e => { if (e.detail === 0) tapBottle(b); };
   document.body.append(hit, tip); return b;
 }
 function tapBottle(b) {
