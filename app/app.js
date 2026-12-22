@@ -2928,13 +2928,13 @@ function fxSpawn(s, W, H, first) {
 }
 const GOLD = ['#D4AF37', '#E6BC4E', '#F3D98B', '#B8892B', '#FFF1C1', '#C9A646', '#A97C17'];
 // confete dourado: tirinhas que giram e brilhos redondos
-const goldBit = (x, y, vx, vy, g = 0) => ({ cf: 1, x, y, vx, vy, g, w: rnd(4, 8), h: rnd(7, 13), rot: rnd(0, 6), vr: rnd(-.14, .14), dot: Math.random() < .25, c: GOLD[Math.floor(Math.random() * GOLD.length)] });
+const goldBit = (x, y, vx, vy, g = 0) => ({ cf: 1, x, y, vx, vy, g, b: g ? 1 : 0, w: rnd(4, 8), h: rnd(7, 13), rot: rnd(0, 6), vr: rnd(-.14, .14), dot: Math.random() < .25, c: GOLD[Math.floor(Math.random() * GOLD.length)] });
 function fxTick(now) {
   const cv = FX.cv, s = FX.s; if (!cv || !s || R.open) return stopFx();
   const x = cv.getContext('2d'), W = innerWidth, H = innerHeight, t = (now - FX.t0) / 1000, ending = now > FX.until;
   x.clearRect(0, 0, W, H);
-  const max = s.gold ? 55 : { snow: 60, confetti: 50, fall: 14, rise: 12, embers: 40, bats: 4 }[s.fx] || 0;
-  if (!ending && (s.fx !== 'fireworks' || s.gold)) { if (!FX.parts.length) for (let i = 0; i < max * .6; i++) { const p = fxSpawn(s, W, H, true); p && FX.parts.push(p); } else if (FX.parts.filter(p => p.cf && !p.g || !p.cf && !p.fw && !p.dr).length < max && Math.random() < (s.fx === 'bats' ? .015 : .3)) { const p = fxSpawn(s, W, H); p && FX.parts.push(p); } }
+  const max = s.gold ? 75 : { snow: 60, confetti: 50, fall: 14, rise: 12, embers: 40, bats: 4 }[s.fx] || 0;
+  if (!ending && (s.fx !== 'fireworks' || s.gold)) { if (!FX.parts.length) for (let i = 0; i < max * .6; i++) { const p = fxSpawn(s, W, H, true); p && FX.parts.push(p); } else if (FX.parts.filter(p => p.cf && !p.b || !p.cf && !p.fw && !p.dr && !p.mg && !p.gf).length < max && Math.random() < (s.fx === 'bats' ? .015 : s.gold ? .6 : .3)) { const p = fxSpawn(s, W, H); p && FX.parts.push(p); } }
   if (s.fx === 'fireworks' && !ending && Math.random() < .035) {
     const cx = rnd(W * .15, W * .85), cy = rnd(H * .12, H * .45), c = (s.gold ? [s.acc, '#E6BC4E', '#C9A646', '#D94F6E', '#3F7FD1'] : [s.acc, '#E6BC4E', '#E25B8C', '#6FAEF0', '#fff'])[Math.floor(Math.random() * 5)], n = 34;
     for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2, v = rnd(1.5, 3.2); FX.parts.push({ fw: 1, x: cx, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1, c }); }
@@ -2978,7 +2978,8 @@ function fxTick(now) {
     }
     if (p.gf) {
       // presente que o Papai Noel deixou cair
-      p.k = Math.min(1, p.k + (p.away ? .0075 : .011)); // o arremesso leva uns 2 s const k = p.k, e = k * k * (3 - 2 * k), gx = p.x0 + (p.tx - p.x0) * e, gy = p.y0 + (p.ty - p.y0) * e - Math.sin(Math.PI * k) * 90;
+      // o arremesso leva uns 2 s; cair no cantinho, pouco mais de 1 s
+      p.k = Math.min(1, p.k + (p.away ? .0075 : .011)); const k = p.k, e = k * k * (3 - 2 * k), gx = p.x0 + (p.tx - p.x0) * e, gy = p.y0 + (p.ty - p.y0) * e - Math.sin(Math.PI * k) * 90;
       x.globalAlpha = 1; x.save(); x.translate(gx, gy); x.rotate((1 - k) * 5); x.font = `${30 + 6 * k}px system-ui`; x.fillText('🎁', 0, 0); x.restore();
       if (k >= 1) { if (!p.away) { S.set.gift = new Date().getFullYear(); save(); giftCorner(true); } return false; }
       return true;
@@ -3040,17 +3041,18 @@ function drawBottle(x, W, H, now, t, ending) {
     if (!b) b = FX.bot = bottleNew(now);
     Object.assign(b, { m: now, bw, bh, px, py });
   }
-  const { bw, bh } = b, e = now - b.t0, ang0 = .38;
+  const { bw, bh } = b, ang0 = .38; let e = now - b.t0;
   // só estoura com a pessoa: 1º toque treme, 2º treme mais forte, 3º a rolha voa
   if (b.st === 'in') { if (e > 900) { b.st = 'idle'; b.t0 = now; } }
   else if (b.st === 'idle' && b.taps && e > 9000) { b.taps = 0; b.lift = 0; } // largou no meio: a rolha assenta de novo
   else if (b.st === 'nudge' && e > b.dur) { b.st = 'idle'; b.t0 = now; }
-  else if (b.st === 'shake' && e > b.dur) { b.st = 'pop'; b.t0 = now; b.cork = 0; b.rec = .16; b.taps = 0; b.lift = 0; b.liftV = 0; popBottle(b, ang0); if (FX.until !== Infinity) FX.until = Math.min(FX.until, now + 5500); }
-  else if (b.st === 'pop' && e > 1700) { b.st = 'empty'; b.t0 = now; }
-  else if (b.st === 'empty' && e > 3200) { b.st = 'corkin'; b.t0 = now; }
-  else if (b.st === 'corkin' && e > 700) { b.st = 'idle'; b.t0 = now; b.cork = 1; }
+  else if (b.st === 'shake' && e > b.dur) { b.st = 'pop'; b.t0 = now; b.cork = 0; b.rec = .16; b.taps = 0; b.lift = 0; b.liftV = 0; popBottle(b, ang0); if (FX.until !== Infinity) FX.until = Math.min(FX.until, now + 2300); }
+  else if (b.st === 'pop' && e > 2200) { b.st = 'out'; b.t0 = now; }
+  else if (b.st === 'gone' && e > 2500) { b.st = 'in'; b.t0 = now; b.cork = 1; b.fly = null; }
   if (ending && b.st !== 'out' && !(b.st === 'pop' && e < 1500) && b.st !== 'shake') { b.st = 'out'; b.t0 = now; }
-  if (b.st === 'out' && e > 1500) { killBottle(); return; }
+  if (b.st === 'out' && now - b.t0 > 1500) { if (ending) { killBottle(); return; } b.st = 'gone'; b.t0 = now; }
+  if (b.st === 'gone') { b.hit.style.display = 'none'; b.tip.style.opacity = 0; return; }
+  e = now - b.t0; // o estado pode ter mudado neste quadro
   // posição: entra deslizando do canto; treme a cada toque; dá um coice no estouro
   const ein = b.st === 'in' ? 1 - Math.pow(1 - Math.min(1, e / 900), 3) : 1;
   const shake = b.st === 'nudge' || b.st === 'shake' ? Math.sin(e * .09) * b.amp * (1 - e / b.dur * .6) : 0;
@@ -3166,7 +3168,7 @@ function bottleUi(b, px, py, ang, now) {
   Object.assign(b.hit.style, { width: bw * 1.3 + 'px', height: bh + 'px', left: cx - bw * .65 + 'px', top: cy - bh / 2 + 'px', transform: `rotate(${ang}rad)`, display: show ? '' : 'none' });
   // a setinha com o texto da vez, ao lado do gargalo
   const y = nyYear();
-  const txt = b.st === 'out' ? '' : b.st === 'pop' || b.st === 'empty' ? `Feliz ${y}! 🥂` : b.st === 'shake' ? 'Lá vai!' : b.st === 'corkin' ? '' : TIPS[Math.min(2, b.taps)];
+  const txt = b.st === 'out' ? '' : b.st === 'pop' ? `Feliz ${y}! 🥂` : b.st === 'shake' ? 'Lá vai!' : b.st === 'corkin' ? '' : TIPS[Math.min(2, b.taps)];
   if (txt !== b.txt) { b.txt = txt; b.tip.innerHTML = txt ? (txt.startsWith('Feliz') || txt === 'Lá vai!' ? '' : '<span class="ar" aria-hidden="true"></span>') + esc(txt) : ''; }
   b.tip.style.opacity = show && txt ? 1 : 0; b.tip.style.pointerEvents = show && txt ? '' : 'none';
   b.tip.style.left = Math.min(innerWidth - b.tip.offsetWidth - 8, b.mx + 12) + 'px'; b.tip.style.top = b.my + bh * .1 + 'px';
