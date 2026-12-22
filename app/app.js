@@ -2902,7 +2902,7 @@ function seasonFx(force) {
   const s = force || (S.set.season === false ? null : seasonNow());
   if (!s || s.fx === 'none' || S.set.fx === false || R.open || document.hidden || (!force && matchMedia('(prefers-reduced-motion: reduce)').matches)) return stopFx();
   let cv = FX.cv; if (!cv) { cv = FX.cv = document.createElement('canvas'); cv.id = 'fx'; cv.setAttribute('aria-hidden', 'true'); document.body.append(cv); }
-  const dpr = Math.min(2, devicePixelRatio || 1), W = innerWidth, H = innerHeight;
+  const dpr = Math.min(1.5, devicePixelRatio || 1), W = innerWidth, H = innerHeight;
   cv.width = W * dpr; cv.height = H * dpr; cv.style.opacity = 1; cv.getContext('2d').setTransform(dpr, 0, 0, dpr, 0, 0);
   if (FX.s?.id !== s.id || force) FX.parts = [];
   if (s.sleigh) SANTA.load();
@@ -2913,6 +2913,19 @@ function seasonFx(force) {
 }
 function stopFx() { cancelAnimationFrame(FX.raf); FX.raf = 0; FX.parts = []; FX.cv?.remove(); FX.cv = null; killBottle(); }
 const rnd = (a, b) => a + Math.random() * (b - a);
+// brilho pronto: desenhar sombra/blur a cada quadro pesa muito no celular, então cada figura com brilho é feita uma vez e reaproveitada
+const SPR = {};
+function glowSprite(key, w, h, pad, draw) {
+  const k = key + '|' + Math.round(w) + 'x' + Math.round(h); if (SPR[k]) return SPR[k];
+  const c = document.createElement('canvas'), d = Math.min(2, devicePixelRatio || 1); c.width = Math.ceil((w + pad * 2) * d); c.height = Math.ceil((h + pad * 2) * d);
+  const g = c.getContext('2d'); g.scale(d, d); draw(g, pad); c.pad = pad; c.w = w + pad * 2; c.h = h + pad * 2;
+  for (const old of Object.keys(SPR)) if (old.startsWith(key + '|')) delete SPR[old]; // guarda só o tamanho atual
+  return SPR[k] = c;
+}
+const starSprite = c => glowSprite('star' + c, 20, 20, 8, (g, pad) => {
+  g.translate(pad + 10, pad + 10); g.fillStyle = c; g.shadowColor = c; g.shadowBlur = 8;
+  g.beginPath(); for (let k = 0; k < 8; k++) { const rr = k % 2 ? 3.2 : 16 * .5, a = k * Math.PI / 4; g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); } g.closePath(); g.fill();
+});
 function fxSpawn(s, W, H, first) {
   const em = s.emojis || [s.emoji], dark = matchMedia('(prefers-color-scheme: dark)').matches && document.documentElement.dataset.theme !== 'light' || document.documentElement.dataset.theme === 'dark';
   const pick = a => a[Math.floor(Math.random() * a.length)];
@@ -2971,9 +2984,10 @@ function fxTick(now) {
       // ponto de trás do trenó (local) levado para a tela
       const lx = -p.w * .44, ly = p.h * .12, rx = lx * Math.cos(ang) - ly * Math.sin(ang), ry = lx * Math.sin(ang) + ly * Math.cos(ang);
       const bx = cx + (flip ? -rx : rx), by = cy + ry, back = flip ? 1 : -1;
-      for (let k = 0; k < (stopped ? 1 : 3); k++) add.push({ mg: 1, x: bx + rnd(-6, 6), y: by + rnd(-p.h * .22, p.h * .2), vx: back * rnd(.3, 1.4), vy: rnd(-.25, .45) - dy * .15, life: 1, r: rnd(1.8, 4.6), rot: rnd(0, 3), c: ['#FFE08A', '#FFF6D0', '#FFD45E', '#CFE8FF', '#FFFFFF'][Math.floor(Math.random() * 5)] });
+      for (let k = 0, n = stopped ? (Math.random() < .5 ? 1 : 0) : 1 + (Math.random() < .6); k < n; k++) add.push({ mg: 1, x: bx + rnd(-6, 6), y: by + rnd(-p.h * .22, p.h * .2), vx: back * rnd(.3, 1.4), vy: rnd(-.25, .45) - dy * .15, life: 1, r: rnd(1.8, 4.6), rot: rnd(0, 3), c: ['#FFE08A', '#FFF6D0', '#FFD45E', '#CFE8FF', '#FFFFFF'][Math.floor(Math.random() * 5)] });
       x.save(); x.globalAlpha = 1; x.translate(cx, cy); if (flip) x.scale(-1, 1); x.rotate(ang);
-      x.shadowColor = 'rgba(255,220,140,.45)'; x.shadowBlur = 18; x.drawImage(SANTA.img, -p.w / 2, -p.h / 2, p.w, p.h); x.restore();
+      const ss = glowSprite('santa', p.w, p.h, 20, (g, pad) => { g.shadowColor = 'rgba(255,220,140,.45)'; g.shadowBlur = 18; g.drawImage(SANTA.img, pad, pad, p.w, p.h); });
+      x.drawImage(ss, -ss.w / 2, -ss.h / 2, ss.w, ss.h); x.restore();
       santaUi(p, cx, cy, ang, now);
       return true;
     }
@@ -2990,8 +3004,7 @@ function fxTick(now) {
       p.x += p.vx; p.y += p.vy; p.vy += .012; p.vx *= .99; p.life -= .011; p.rot += .05;
       if (p.life <= 0) return false;
       const tw = .6 + .4 * Math.sin(t * 14 + p.rot * 5), r = p.r * (.6 + .4 * p.life);
-      x.save(); x.globalAlpha = Math.max(0, p.life) * tw; x.translate(p.x, p.y); x.rotate(p.rot); x.fillStyle = p.c; x.shadowColor = p.c; x.shadowBlur = 8;
-      x.beginPath(); for (let k = 0; k < 8; k++) { const rr = k % 2 ? r * .32 : r * 1.6, a = k * Math.PI / 4; x.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); } x.closePath(); x.fill(); x.restore();
+      const sp = starSprite(p.c), sc = r * 1.6 / 8; x.save(); x.globalAlpha = Math.max(0, p.life) * tw; x.translate(p.x, p.y); x.rotate(p.rot); x.drawImage(sp, -sp.w * sc / 2, -sp.h * sc / 2, sp.w * sc, sp.h * sc); x.restore();
       return true;
     }
     if (p.cf) {
@@ -3074,7 +3087,8 @@ function drawBottle(x, W, H, now, t, ending) {
     if (Math.random() < .5 * k) { const a = ang - Math.PI / 2 + rnd(-.35, .35), v = rnd(3, 8) * (.5 + k); FX.parts.push(goldBit(b.mx, b.my, Math.cos(a) * v, Math.sin(a) * v, .12)); }
   }
   x.save(); x.globalAlpha = 1; x.translate(px, py); x.rotate(ang);
-  x.shadowColor = 'rgba(80,60,20,.25)'; x.shadowBlur = 14; x.drawImage(BOTTLE.img, -bw / 2, -bh, bw, bh); x.shadowBlur = 0;
+  const bs = glowSprite('bottle', bw, bh, 16, (g, pad) => { g.shadowColor = 'rgba(80,60,20,.25)'; g.shadowBlur = 14; g.drawImage(BOTTLE.img, pad, pad, bw, bh); });
+  x.drawImage(bs, -bs.w / 2, -bh - bs.pad, bs.w, bs.h);
   // rolha: cogumelo de cortiça com a gaiola de arame; sobe um pouquinho enquanto treme
   const lift = b.liftV * bh * .05, cin = b.st === 'corkin' ? Math.min(1, e / 700) : 1;
   if (b.cork || b.st === 'corkin') { x.globalAlpha = cin; drawCork(x, 0, -bh * .985 - lift - (1 - cin) * bh * .08, bw * .3); }
@@ -3093,7 +3107,11 @@ function santaUi(p, cx, cy, ang, now) {
   if (!p.hit) {
     const h = p.hit = document.createElement('button'); h.className = 'fx-shit'; h.setAttribute('aria-label', 'Parar o Papai Noel');
     // conta no toque (pointerdown), não no soltar: ele está voando e o dedo pode escorregar
-    h.onpointerdown = e => { e.preventDefault(); santaTap(p); }; h.onclick = e => { if (e.detail === 0) santaTap(p); }; p.bub = document.createElement('div'); p.bub.className = 'fx-bub'; p.bub.setAttribute('aria-live', 'polite');
+    // conta como toque só se o dedo não arrastar: assim a rolagem da tela passa por cima dele
+  h.onpointerdown = e => { h.t0 = [e.clientX, e.clientY, performance.now()]; };
+  h.onpointerup = e => { const t = h.t0; h.t0 = null; if (t && Math.hypot(e.clientX - t[0], e.clientY - t[1]) < 14 && performance.now() - t[2] < 600) santaTap(p); };
+  h.onpointercancel = () => { h.t0 = null; };
+  h.onclick = e => { if (e.detail === 0) santaTap(p); }; p.bub = document.createElement('div'); p.bub.className = 'fx-bub'; p.bub.setAttribute('aria-live', 'polite');
     document.body.append(h, p.bub);
   }
   // a figura inteira (trenó, Papai Noel e renas) com uma folga em volta
@@ -3102,11 +3120,11 @@ function santaUi(p, cx, cy, ang, now) {
   const on = now < (p.sayUntil || 0), b = p.bub;
   b.classList.toggle('on', on); if (!on) return;
   // balão em cima do Papai Noel (ou embaixo, se não couber), sem sair da tela
-  const bw = b.offsetWidth, bh = b.offsetHeight, left = Math.max(8, Math.min(innerWidth - bw - 8, cx - bw / 2)), above = cy - p.h * .5 - bh - 10 > 50;
+  const bw = p.bubW || b.offsetWidth, bh = p.bubH || b.offsetHeight, left = Math.max(8, Math.min(innerWidth - bw - 8, cx - bw / 2)), above = cy - p.h * .5 - bh - 10 > 50;
   b.style.left = left + 'px'; b.style.top = (above ? cy - p.h * .5 - bh - 6 : cy + p.h * .5 + 8) + 'px';
   b.style.setProperty('--tx', Math.max(14, Math.min(bw - 14, cx - left)) + 'px'); b.classList.toggle('below', !above);
 }
-function santaSay(p, txt, ms, now) { if (!p.bub) return; p.bub.textContent = txt; p.sayUntil = now + ms; }
+function santaSay(p, txt, ms, now) { if (!p.bub) return; p.bub.textContent = txt; p.sayUntil = now + ms; p.bubW = p.bub.offsetWidth; p.bubH = p.bub.offsetHeight; }
 function santaTap(p) {
   const now = performance.now(); if (now - (p.lastTap || 0) < 350) return; p.lastTap = now;
   const gx = parseFloat(p.hit.style.left) + p.w * .45, gy = parseFloat(p.hit.style.top) + p.h * .6;
@@ -3170,9 +3188,9 @@ function bottleUi(b, px, py, ang, now) {
   // a setinha com o texto da vez, ao lado do gargalo
   const y = nyYear();
   const txt = b.st === 'out' ? '' : b.st === 'pop' ? `Feliz ${y}! 🥂` : b.st === 'shake' ? 'Lá vai!' : b.st === 'corkin' ? '' : TIPS[Math.min(2, b.taps)];
-  if (txt !== b.txt) { b.txt = txt; b.tip.innerHTML = txt ? (txt.startsWith('Feliz') || txt === 'Lá vai!' ? '' : '<span class="ar" aria-hidden="true"></span>') + esc(txt) : ''; }
+  if (txt !== b.txt) { b.txt = txt; b.tip.innerHTML = txt ? (txt.startsWith('Feliz') || txt === 'Lá vai!' ? '' : '<span class="ar" aria-hidden="true"></span>') + esc(txt) : ''; b.tipW = b.tip.offsetWidth; }
   b.tip.style.opacity = show && txt ? 1 : 0; b.tip.style.pointerEvents = show && txt ? '' : 'none';
-  b.tip.style.left = Math.min(innerWidth - b.tip.offsetWidth - 8, b.mx + 12) + 'px'; b.tip.style.top = b.my + bh * .1 + 'px';
+  b.tip.style.left = Math.min(innerWidth - (b.tipW || 0) - 8, b.mx + 12) + 'px'; b.tip.style.top = b.my + bh * .1 + 'px';
 }
 function killBottle() { FX.bot?.hit?.remove(); FX.bot?.tip?.remove(); FX.bot = null; document.querySelectorAll('.fx-shit,.fx-bub').forEach(e => e.remove()); }
 function drawCork(x, cx, by, w) {
