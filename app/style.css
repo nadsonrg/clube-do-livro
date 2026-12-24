@@ -1126,3 +1126,13 @@ body[data-sync=pendente] #prof::after,body[data-sync=offline] #prof::after{conte
 .ss-new{display:flex;flex-direction:column;gap:8px}
 .ss-new input[type=color]{width:52px;height:44px;padding:2px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
 @media (prefers-reduced-motion:reduce){.logo-w .orn,.season-hi{animation:none}}
+
+/* também estou lendo */
+.also-row{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:start;padding:12px 0;border-bottom:1px solid var(--line)}
+.also-row:last-of-type{border:0}
+.also{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.also-b{display:inline-flex;flex-direction:column;max-width:100%;padding:6px 10px;border-radius:10px;background:color-mix(in srgb,var(--c,var(--acc)) 12%,transparent);border:1px solid color-mix(in srgb,var(--c,var(--acc)) 30%,transparent);line-height:1.25}
+.also-b b{font-size:13px;font-weight:600;overflow-wrap:anywhere}
+.also-b i{font-style:normal;font-size:11.5px;opacity:.7}
+.also-it{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.also-it:last-child{border:0}

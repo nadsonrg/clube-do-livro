@@ -24,6 +24,8 @@ window.CDLCloud = function (cfg, A) {
   const BTYPES = ['epub', 'pdf', 'mobi', 'txt', 'json'];
   const ICONS = ['bell', 'book', 'spark', 'cal'];
   const str = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
+  // "também estou lendo": só título e autor, no máximo 12 (o banco confere de novo)
+  const alsoList = v => (Array.isArray(v) ? v : []).filter(o => o && typeof o.t === 'string' && o.t.trim()).slice(0, 12).map(o => { const t = str(o.t.replace(/\s+/g, ' ').trim(), 120), a = typeof o.a === 'string' ? str(o.a.replace(/\s+/g, ' ').trim(), 80) : ''; return a ? { t, a } : { t }; });
   const hex = (v, d) => HEX.test(v || '') ? v : d;
   const int = v => v == null || v === '' || !isFinite(+v) ? null : Math.max(0, Math.round(+v));
   const dec = v => v == null || v === '' || !isFinite(+v) ? null : Math.min(5, Math.max(1, Math.round(+v * 10) / 10));
@@ -43,7 +45,7 @@ window.CDLCloud = function (cfg, A) {
 
   /* ---------- servidor → app ---------- */
   const F = {
-    profile: r => ({ id: r.id, name: str(r.name, 40) || '?', color: hex(r.color, '#3C5A6E'), img: isAvatar(r.avatar) ? r.avatar : '', role: r.role === 'admin' ? 'admin' : 'member', seen: ts(r.seen_at) }),
+    profile: r => ({ id: r.id, name: str(r.name, 40) || '?', color: hex(r.color, '#3C5A6E'), img: isAvatar(r.avatar) ? r.avatar : '', role: r.role === 'admin' ? 'admin' : 'member', seen: ts(r.seen_at), also: alsoList(r.also) }),
     book: r => ({ id: r.id, title: str(r.title, 120) || 'Sem título', author: str(r.author, 80), year: Number.isInteger(r.year) ? r.year : undefined, color: hex(r.color, '#3C5A6E'), blurb: str(r.blurb, 600), month: str(r.month, 40), notes: str(r.notes, 4000), coverImg: isCover(r.cover) ? r.cover : undefined, src: isSrc(r.src) ? r.src : undefined, filePath: isFile(r.file_path) ? r.file_path : undefined, type: BTYPES.includes(r.type) ? r.type : 'epub' }),
     progress: r => ({ pos: int(r.pos) ?? 0, pct: Math.min(100, Math.max(0, +r.pct || 0)), ch: int(r.ch), off: int(r.off), max: int(r.max), done: r.done_at ? ts(r.done_at) : undefined, at: ts(r.updated_at) }),
     mark: r => ({ id: r.id, bookId: r.book_id, userId: r.user_id, ch: int(r.ch) ?? 0, start: int(r.start_off), end: int(r.end_off), pos: int(r.pos), quote: str(r.quote, 600), type: MTYPES.includes(r.type) ? r.type : 'comment', color: HEX.test(r.color || '') ? r.color : undefined, text: str(r.body, 1000), link: isLink(r.link) ? r.link : undefined, ink: ink(r.ink), at: ts(r.created_at) }),
@@ -56,7 +58,7 @@ window.CDLCloud = function (cfg, A) {
 
   /* ---------- app → servidor (linhas normalizadas: a mesma forma serve para comparar) ---------- */
   const T = {
-    profiles: m => ({ id: m.id, name: str(m.name, 40).trim() || '?', color: hex(m.color, '#3C5A6E'), avatar: isAvatar(m.img) ? m.img : null }),
+    profiles: m => ({ id: m.id, name: str(m.name, 40).trim() || '?', color: hex(m.color, '#3C5A6E'), avatar: isAvatar(m.img) ? m.img : null, also: alsoList(m.also) }),
     progress: (u, bid, p) => ({ user_id: u, book_id: bid, pos: int(p.pos) ?? 0, pct: Math.min(100, Math.max(0, Math.round((+p.pct || 0) * 100) / 100)), ch: int(p.ch), off: int(p.off), max: int(p.max), done_at: p.done ? iso(p.done) : null }),
     marks: m => ({ id: m.id, book_id: m.bookId, ch: int(m.ch) ?? 0, start_off: int(m.start), end_off: int(m.end), pos: int(m.pos), quote: str(m.quote, 600), type: MTYPES.includes(m.type) ? m.type : 'comment', color: HEX.test(m.color || '') ? m.color : null, body: str(m.text, 1000), link: isLink(m.link) ? m.link : null, ink: ink(m.ink) ?? null }),
     replies: (r, markId) => ({ id: r.id, mark_id: markId, body: str(r.text, 300).trim() || '…' }),
@@ -251,7 +253,7 @@ window.CDLCloud = function (cfg, A) {
         if (del) { if (id === me) return A.kicked(); S.members = S.members.filter(m => m.id !== id); break; }
         const p = F.profile(n), ex = S.members.find(m => m.id === id);
         if (id === me) {
-          mineMerge('profiles', id, T.profiles(p), false, () => Object.assign(ex, { name: p.name, color: p.color, img: p.img }));
+          mineMerge('profiles', id, T.profiles(p), false, () => Object.assign(ex, { name: p.name, color: p.color, img: p.img, also: p.also }));
           ex.role = p.role; S.admin = p.role === 'admin';
         } else ex ? Object.assign(ex, p) : (S.members.push(p), info.joined = p);
         break;

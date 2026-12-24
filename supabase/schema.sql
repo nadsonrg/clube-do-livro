@@ -29,6 +29,22 @@ create table if not exists public.club (
   updated_at  timestamptz not null default now()
 );
 
+-- "também estou lendo": livros paralelos de cada membro (só título e autor, sem progresso)
+create or replace function public.valid_also(v jsonb) returns boolean
+language sql immutable as
+$$
+  select jsonb_typeof(v) = 'array' and jsonb_array_length(v) <= 12
+    and not exists (
+      select 1 from jsonb_array_elements(v) e
+      where jsonb_typeof(e) <> 'object'
+         or jsonb_typeof(e->'t') <> 'string'
+         or char_length(btrim(e->>'t')) not between 1 and 120
+         or (e ? 'a' and (jsonb_typeof(e->'a') <> 'string' or char_length(e->>'a') > 80))
+         or (select count(*) from jsonb_object_keys(e)) > 2
+         or exists (select 1 from jsonb_object_keys(e) k where k not in ('t', 'a'))
+    )
+$$;
+
 create table if not exists public.profiles (
   id         uuid primary key references auth.users (id) on delete cascade,
   name       text not null check (char_length(btrim(name)) between 1 and 40),
@@ -37,8 +53,11 @@ create table if not exists public.profiles (
                  or (avatar ~ '^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$' and octet_length(avatar) <= 150000)),
   role       text not null default 'member' check (role in ('member', 'admin')),
   joined_at  timestamptz not null default now(),
-  seen_at    timestamptz not null default now()
+  seen_at    timestamptz not null default now(),
+  also       jsonb not null default '[]'::jsonb constraint profiles_also_ok check (public.valid_also(also))
 );
+-- bancos criados antes desta coluna
+alter table public.profiles add column if not exists also jsonb not null default '[]'::jsonb;
 
 create table if not exists public.invites (
   code        text primary key check (code ~ '^[A-Z0-9]{6,20}$'),
@@ -240,6 +259,8 @@ begin
         raise exception 'ultimo_admin';
       end if;
     end if;
+    -- a lista "também estou lendo" é de cada um: nem o admin muda a de outra pessoa
+    if new.also is distinct from old.also and new.id <> auth.uid() then raise exception 'nao_permitido'; end if;
     new.joined_at := old.joined_at;
   elsif tg_op = 'DELETE' then
     if old.role = 'admin' and (select count(*) from public.profiles where role = 'admin') <= 1 then

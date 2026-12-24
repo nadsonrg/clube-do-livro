@@ -537,6 +537,9 @@ function showProfile() {
     <label class="l" for="pnm" style="margin-top:14px">Seu nome no clube</label><input class="f" id="pnm" maxlength="40" value="${esc(m.name)}" autocomplete="name">
     <div class="kpi" style="margin:18px 0 6px"><span>${esc(b.title)}</span><b>${Math.floor(p.pct)}%</b></div><div class="bar"><i style="width:${p.pct}%"></i></div>
     <div class="mystats">${[['Marcações', mine.length], ['Comentários', mine.filter(x => x.text).length], ['Marcadores', S.bm.filter(x => x.bookId === b.id).length], ['Tempo lendo', fmtTime(Object.values(S.stats.ms[b.id] || {}).reduce((a, v) => a + v, 0) / 60000 || 0)]].map(([k, v]) => `<div><b>${v}</b><span>${k}</span></div>`).join('')}</div>
+    <div class="optl" style="margin-top:16px">Também estou lendo</div>
+    ${alsoOf(m).length ? alsoChips(alsoOf(m)) : '<p class="small muted" style="margin:0">Livros que você lê em paralelo ao do clube.</p>'}
+    <button class="btn ghost wide" id="alsoEd" style="margin:10px 0 12px">${ic(alsoOf(m).length ? 'pen' : 'plus')} ${alsoOf(m).length ? 'Editar lista' : 'Adicionar livro'}</button>
     <button class="btn slate wide" id="card">${ic('spark')} Ver meu card de leitura</button>
     ${lookToggles()}
     <div class="optl">Preferências</div>${prefToggles()}
@@ -549,6 +552,7 @@ function showProfile() {
   $('#ph', s).onchange = async e => { const f = e.target.files[0]; if (!f) return; try { setImg(await photoFrom(f)); } catch { toast('Não consegui abrir essa imagem.'); } };
   $('.picks', s).onclick = e => { const b = e.target.closest('[data-pick]'); if (b) setImg(b.dataset.pick); };
   $('#card', s).onclick = () => { closeSheet(true); celebrate(S.monthBook, false); };
+  $('#alsoEd', s).onclick = () => editAlso();
   $('#pnm', s).onchange = e => { const v = e.target.value.replace(/\s+/g, ' ').trim().slice(0, 40); if (v.length < 2) { e.target.value = me().name; return toast('O nome precisa de pelo menos 2 letras.'); } me().name = v; save(); toast('Nome atualizado.'); };
   $('#logout', s).onclick = () => { closeSheet(true); if (CLOUD) return logout(); S.me = null; save(); render(); };
   $('#leave', s) && ($('#leave', s).onclick = async () => {
@@ -573,7 +577,46 @@ function viewGroup() {
     </div><p class="tiny muted" style="margin:4px 0 0">Média do grupo: ${Math.round(list.reduce((a, m) => a + prog(m.id, b.id).pct, 0) / list.length)}% · ${list.filter(m => prog(m.id, b.id).pct >= 100).length} terminaram</p></div>
     <div class="sec"><h2>Membros</h2><span class="muted small">${S.members.length} pessoas</span></div>
     <div class="card">${list.map(m => { const q = prog(m.id, b.id); return `<div class="mem" style="--c:${m.color}">${av(m)}<div><b>${esc(m.name)}${m.id === S.me ? ' (você)' : ''}</b><div class="small muted">${m.now || m.id === S.me && R.open ? '<span class="live">lendo agora</span>' : `visto ${ago(q.at || m.seen || Date.now())}`} · ${chapLabel(b, q.pos || 0)}</div><div class="bar"><i style="width:${q.pct}%"></i></div>${memberStats(m.id)}</div><span class="pc">${Math.floor(q.pct)}%</span></div>`; }).join('')}</div>
+    ${alsoSection()}
     ${CLOUD ? '' : '<p class="tiny muted">Nomes dos membros são de exemplo; o administrador ajusta em Administração.</p>'}`);
+  $$('[data-also-ed]').forEach(b => b.onclick = editAlso);
+}
+
+/* ---------- "também estou lendo": outras leituras de cada membro, sem progresso ---------- */
+const alsoOf = m => (Array.isArray(m?.also) ? m.also : []).filter(o => o && o.t);
+const alsoChips = list => `<div class="also">${list.map(o => `<span class="also-b"><b>${esc(o.t)}</b>${o.a ? `<i>${esc(o.a)}</i>` : ''}</span>`).join('')}</div>`;
+function alsoSection() {
+  const ppl = [...S.members].sort((x, y) => (y.id === S.me) - (x.id === S.me) || alsoOf(y).length - alsoOf(x).length).filter(m => alsoOf(m).length || m.id === S.me);
+  const mine = alsoOf(me());
+  return `<div class="sec"><h2>Também estão lendo</h2><span class="muted small">fora do livro do mês</span></div>
+    <div class="card">${ppl.map(m => `<div class="also-row" style="--c:${m.color}">${av(m)}<div><b>${esc(m.name)}${m.id === S.me ? ' (você)' : ''}</b>
+      ${alsoOf(m).length ? alsoChips(alsoOf(m)) : '<div class="small muted" style="margin-top:2px">Conte o que mais você anda lendo: ajuda o clube a conhecer o gosto de cada um.</div>'}
+      ${m.id === S.me ? `<button class="link small" data-also-ed style="margin-top:6px">${mine.length ? 'Editar minha lista' : '+ Adicionar livro'}</button>` : ''}</div></div>`).join('')}
+      ${ppl.length < 2 ? '<p class="tiny muted" style="margin:8px 0 0">Quando outros membros contarem o que estão lendo, aparece aqui.</p>' : ''}</div>`;
+}
+function editAlso() {
+  const draw = () => {
+    const list = alsoOf(me());
+    $('#also-l', s).innerHTML = list.length ? list.map((o, i) => `<div class="also-it"><div><b>${esc(o.t)}</b>${o.a ? `<div class="small muted">${esc(o.a)}</div>` : ''}</div><button class="ib" data-rm-also="${i}" aria-label="Tirar ${esc(o.t)} da lista">${ic('x')}</button></div>`).join('') : '<p class="small muted" style="margin:6px 0">Nenhum livro ainda.</p>';
+    $('#also-f', s).hidden = list.length >= 12;
+  };
+  const put = list => { me().also = list; save(); draw(); };
+  const s = sheet(`<h3 style="margin:0 0 4px">Também estou lendo</h3>
+    <p class="small muted" style="margin:0 0 12px">Livros que você lê em paralelo ao do clube. Só o título e o autor, sem porcentagem. Todo o clube vê.</p>
+    <div id="also-l"></div>
+    <form id="also-f" autocomplete="off" style="margin-top:12px"><input class="f" id="also-t" maxlength="120" placeholder="Título do livro" required>
+      <input class="f" id="also-a" maxlength="80" placeholder="Autor (opcional)" style="margin-top:8px">
+      <button class="btn wide" style="margin-top:10px">${ic('plus')} Adicionar</button></form>`, () => { if (route === 'grupo' && !R.open) viewGroup(); });
+  draw();
+  $('#also-f', s).onsubmit = e => {
+    e.preventDefault();
+    const t = $('#also-t', s).value.replace(/\s+/g, ' ').trim().slice(0, 120), a = $('#also-a', s).value.replace(/\s+/g, ' ').trim().slice(0, 80);
+    if (!t) return;
+    const list = alsoOf(me());
+    if (list.some(o => o.t.toLowerCase() === t.toLowerCase())) return toast('Esse livro já está na lista.');
+    put([...list, a ? { t, a } : { t }].slice(0, 12)); $('#also-t', s).value = ''; $('#also-a', s).value = ''; $('#also-t', s).focus();
+  };
+  $('#also-l', s).onclick = e => { const b = e.target.closest('[data-rm-also]'); if (b) put(alsoOf(me()).filter((_, i) => i !== +b.dataset.rmAlso)); };
 }
 
 function countsOf(id) {
